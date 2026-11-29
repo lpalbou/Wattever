@@ -638,6 +638,12 @@ def _messages(task,cfg):
     return base + [{"role":"assistant","content":cfg["assistant_prefill"],"partial":True}]
 
 
+class ContextWindowError(RuntimeError):
+    def __init__(self, message, prompt_tokens=None):
+        self.prompt_tokens = prompt_tokens
+        super().__init__(message)
+
+
 class CapabilityRunner:
     def __init__(self,on_run_start=None,on_item=None,on_run_finish=None):
         self.thread = None
@@ -681,7 +687,7 @@ class CapabilityRunner:
             return {"running":self.running,"run_id":(self.run or {}).get("id"),"live":live,
                     "run":self._summary(self.run) if self.run else None,"cancelling":self.cancel_event.is_set() and self.running}
 
-    def start(self,config,evaluation_set=None):
+    def start(self,config,evaluation_set=None,checkpoint=None,context=None):
         with self._start_lock:
             if self.running: raise RuntimeError("A capability benchmark is already running.")
             if self._pending_worker and self._pending_worker.is_alive(): raise RuntimeError("A previous request worker is still active; check the inference endpoint before continuing.")
@@ -709,7 +715,8 @@ class CapabilityRunner:
                         "max_tokens":cfg["max_tokens"],"token_limit_field":cfg["token_limit_field"],"timeout_s":cfg["timeout_s"],"reasoning_effort_requested":cfg["endpoint_reasoning_effort"],
                         "budget_scope":"requested total generation, including reasoning and visible answer",
                         "time_policy":"no client wall-clock deadline" if cfg["timeout_s"]==0 else "explicit client wall-clock deadline",
-                        "repeats":cfg["repeats"],"request_isolation":"one fresh chat per task and repeat; externally managed endpoint; no model loading/unloading",
+                        "repeats":cfg["repeats"],"request_isolation":"one fresh chat per task and repeat" if context else
+                        "one fresh chat per task and repeat; externally managed endpoint; no model loading/unloading",
                         "output_limit_chars":200000,"truncation_policy":"finish_reason length is scored incorrect; transport errors are unscored and counted separately"}
             evaluation = {key:value for key,value in protocol.items() if key != "repeats"}
             run = {"benchmark_kind":"capability","schema_version":1,"id":"cap-%s-%s" % (datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S"),uuid.uuid4().hex[:10]),
@@ -728,7 +735,7 @@ class CapabilityRunner:
                 self.run,self.events,self._seq = run,[],0
                 self.live = {"phase":"starting","done":0,"total":len(tasks)*cfg["repeats"]}
             self.cancel_event.clear()
-            self.thread = threading.Thread(target=self._run,args=(run,cfg,tasks),daemon=True)
+            self.thread = threading.Thread(target=self._run,args=(run,cfg,tasks,checkpoint,context),daemon=True)
             self.thread.start()
             return run["id"]
 
@@ -782,15 +789,50 @@ class CapabilityRunner:
         if "error" in state: raise state["error"]
         return state["value"]
 
-    def _run(self,run,cfg,tasks):
+    def _request_with_context(self,cfg,task,repeat,context,setup):
+        from .runner import FAIL_CONTEXT, _classify
+
+        def request():
+            value = self._request(cfg,task,repeat)
+            prompt = value.get("prompt_tokens")
+            limit = setup.get("context_tokens")
+            if type(prompt) is int and limit and prompt + cfg["max_tokens"] > limit:
+                raise ContextWindowError("Prompt (%s tokens) plus requested output (%s tokens) exceeds the available context (%s tokens)."
+                                         % (format(prompt, ","), format(cfg["max_tokens"], ","), format(limit, ",")), prompt)
+            return value
+
+        try:
+            return request()
+        except Exception as exc:
+            if self.cancel_event.is_set() or _classify(str(exc)) != FAIL_CONTEXT:
+                raise
+            self.live["phase"] = "preparing context"
+            try:
+                expanded = context.expand(cfg,setup,exc)
+            except lmstudio.Cancelled:
+                raise
+            except (ValueError, RuntimeError) as resize_error:
+                raise ContextWindowError(str(resize_error)) from None
+            if not expanded:
+                raise
+            self.live["phase"] = "request"
+            return request()
+
+    def _run(self,run,cfg,tasks,checkpoint=None,context=None):
+        from .runner import FAIL_CONTEXT, _classify
         handle = None
         failed_deadline = False
         last_save = time.monotonic()
         try:
+            if context:
+                self.live["phase"] = "preparing context"
+                context.prepare(cfg,tasks,run.setdefault("context_setup",{}))
             if self.on_run_start: handle = self.on_run_start(run,cfg)
             self._telemetry_handle = handle
             for repeat in range(cfg["repeats"]):
                 for task in tasks:
+                    if checkpoint and not checkpoint(save=lambda: _save(run)):
+                        self.cancel_event.set()
                     if self.cancel_event.is_set(): break
                     self.live.update(phase="request",item_id=task["id"],category=task["category"],repeat=repeat)
                     self._emit("item",**self.live)
@@ -798,7 +840,8 @@ class CapabilityRunner:
                            "requested_seed":cfg["seed"]+repeat if cfg["send_seed"] else None,"started_at":_now()}
                     started = time.monotonic()
                     try:
-                        value = self._request(cfg,task,repeat)
+                        value = (self._request_with_context(cfg,task,repeat,context,run["context_setup"])
+                                 if context else self._request(cfg,task,repeat))
                         output = value["output_text"]
                         row.update(status="ok",response=output,finish_reason=value.get("finish_reason"),
                                    usage={key:value.get(key) for key in ("prompt_tokens","completion_tokens","reasoning_tokens","cached_prompt_tokens","completion_tokens_estimated")},
@@ -819,15 +862,22 @@ class CapabilityRunner:
                         message = endpoints.sanitize_error(exc,cfg)
                         row.update(status="error",scoring={"scored":False,"reason":"request_error"},
                                    diagnostic=public_projection(message),error_type=type(exc).__name__)
+                        if context and (isinstance(exc, ContextWindowError) or _classify(message) == FAIL_CONTEXT):
+                            failed_deadline = True
+                            run["diagnostic"] = "Context window too small. " + row["diagnostic"]
+                            self.cancel()
                         if isinstance(exc,TimeoutError) or "timed out" in str(exc).lower():
                             failed_deadline = True
                             self.cancel()
                         early=run["results"][:2]+[row]
-                        if len(early)==3 and all(r.get("status")=="error" for r in early):
+                        if not failed_deadline and len(early)==3 and all(r.get("status")=="error" for r in early):
                             # Rejected configuration (e.g. HTTP 400 for a reasoning value): stop instead of failing every item.
                             failed_deadline = True
-                            run["diagnostic"] = public_projection("The first three requests failed; check the endpoint and settings.")
+                            run["diagnostic"] = ("The first three requests failed. " + row["diagnostic"] if context else
+                                                 "The first three requests failed; check the endpoint and settings.")
                             self.cancel()
+                    if context:
+                        row["context_tokens"] = run["context_setup"].get("context_tokens")
                     row["elapsed_s"] = time.monotonic()-started
                     if self.on_item: self.on_item(run,row,handle)
                     with self._lock:
@@ -840,6 +890,8 @@ class CapabilityRunner:
                     self._emit("result",result=copy.deepcopy(row),summary=copy.deepcopy(run["summary"]),done=self.live["done"],total=self.live["total"])
                 if self.cancel_event.is_set(): break
             run["status"] = "error" if failed_deadline else "cancelled" if self.cancel_event.is_set() else "completed"
+        except lmstudio.Cancelled:
+            run["status"] = "cancelled"
         except Exception as exc:
             run.update(status="error",diagnostic=public_projection(endpoints.sanitize_error(exc,cfg)),
                        diagnostic_error_type=type(exc).__name__)

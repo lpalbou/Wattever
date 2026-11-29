@@ -140,9 +140,10 @@ EVAL_QUEUE = None
 def _eval_queue():
     global EVAL_QUEUE
     if EVAL_QUEUE is None:
-        from . import evaluations
-        # Look the runners up at call time so tests and restarts see the current objects.
-        EVAL_QUEUE = evaluations.EvaluationQueue(BENCH, _cap_bench)
+        with WORK_LOCK:
+            if EVAL_QUEUE is None:
+                from . import evaluations
+                EVAL_QUEUE = evaluations.EvaluationQueue(BENCH, _cap_bench)
     return EVAL_QUEUE
 
 
@@ -168,7 +169,7 @@ def _other_helper_running(current_port):
         with urllib.request.urlopen("http://127.0.0.1:%d/api/status" % DEFAULT_PORT, timeout=2) as response:
             if not response.headers.get("Server", "").startswith(("Wattever/", "GpuBench/")): return False
             status = json.load(response)
-        return bool(status.get("running") or status.get("capability_running"))
+        return bool(status.get("running") or status.get("capability_running") or status.get("evaluation_running"))
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
@@ -190,6 +191,8 @@ def _helper_activity(port, timeout=0.6):
             model = ((run.get("model_configuration") or {}).get("model") or {}).get("value") or ""
             return {"port": port, "kind": "capability", "model": public_projection(str(model)), "suite_id": run.get("suite_id"),
                     "done": live.get("done"), "total": live.get("total")}
+        if status.get("evaluation_running"):
+            return {"port": port, "kind": "evaluation"}
     except (urllib.error.URLError, OSError, ValueError, AttributeError, TypeError):
         return None
     return None
@@ -448,7 +451,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(self.endpoint_payload(cfg))
                 return self._json({"models": self.models_payload()})
             if route == "/api/status":
-                return self._json(dict(BENCH.status(), capability_running=bool(CAP_BENCH and CAP_BENCH.running)))
+                return self._json(dict(BENCH.status(), capability_running=bool(CAP_BENCH and CAP_BENCH.running),
+                                       evaluation_running=bool(EVAL_QUEUE and EVAL_QUEUE.running)))
             if route == "/api/events":
                 cursor = int((query.get("cursor") or ["0"])[0])
                 events, total = BENCH.events_since(cursor)
@@ -608,8 +612,14 @@ class Handler(BaseHTTPRequestHandler):
                     queue = _eval_queue()
                     set_id = queue.start(self._body())
                     return self._json({"set_id": set_id, "set_ids": queue.status()["set_ids"]})
-            if route == "/api/evaluations/cancel":
-                _eval_queue().cancel()
+            if route in ("/api/evaluations/pause", "/api/evaluations/resume", "/api/evaluations/cancel"):
+                queue = _eval_queue()
+                batch_id = self._body().get("batch_id")
+                action = route.rsplit("/", 1)[1]
+                if (action != "cancel" or batch_id is not None) and (not isinstance(batch_id, str) or not batch_id):
+                    return self._error(400, "A batch ID is required.")
+                if not getattr(queue, action)(batch_id):
+                    return self._error(409, "The batch is no longer in a state that accepts this action.")
                 return self._json({"ok": True})
             if route == "/api/evaluations/group":
                 from . import evaluations
@@ -886,7 +896,7 @@ def reuse_existing(port):
         except (urllib.error.URLError, OSError, ValueError):
             version = remote_build = None
         same_build = version == __version__ and remote_build == BUILD_ID
-        if same_build or status.get("running") or status.get("capability_running"):
+        if same_build or status.get("running") or status.get("capability_running") or status.get("evaluation_running"):
             print("Wattever is already running at %s" % url)
             if not same_build:
                 print("An older version is benchmarking. Relaunch after it finishes to update.")

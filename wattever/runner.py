@@ -73,6 +73,7 @@ DEFAULT_CONFIG = {
     "per_test_timeout_s": 1800,
     "load_timeout_s": 900,
     "warmup": True,
+    "warmup_target_tokens": None,
     # Reasoning is off by default: with it on, almost the whole output budget is
     # spent on a chain of thought, so "decode tk/s" would describe thinking
     # rather than the answer, and the figure stops being comparable between
@@ -444,9 +445,9 @@ class BenchRunner:
         }
 
     # -- lifecycle ---------------------------------------------------------
-    def start(self, config, evaluation_set=None):
+    def start(self, config, evaluation_set=None, checkpoint=None):
         with self._start_lock:
-            return self._start(config, evaluation_set=evaluation_set)
+            return self._start(config, evaluation_set=evaluation_set, checkpoint=checkpoint)
 
     def resume(self, run_id):
         """Continue missing cases in a new self-contained file; preserve the source."""
@@ -514,7 +515,7 @@ class BenchRunner:
                                rerun_existing=selection.get("rerun_existing", False))
 
     def _start(self, config, resume_source=None, extend_in_place=False, retry_failed=False,
-               rerun_existing=False, evaluation_set=None):
+               rerun_existing=False, evaluation_set=None, checkpoint=None):
         if self.running:
             raise RuntimeError("A benchmark is already running.")
         cfg = dict(DEFAULT_CONFIG)
@@ -554,6 +555,9 @@ class BenchRunner:
         if not sizes:
             raise ValueError("Select at least one prefill size.")
         cfg["sizes"] = sizes
+        warmup_target = cfg["warmup_target_tokens"]
+        if warmup_target is not None and (type(warmup_target) is not int or warmup_target <= 0):
+            raise ValueError("warmup_target_tokens must be a positive integer or null.")
         levels = sorted({int(n) for n in cfg.get("concurrency_levels", [1])})
         if not levels or any(n < 1 or n > 100 for n in levels):
             raise ValueError("Concurrency levels must be between 1 and 100.")
@@ -721,7 +725,7 @@ class BenchRunner:
         self.cancel_event.clear()
         self.live = {"phase": "starting", "done": len(completed_cases(run, cfg)),
                      "total": len(planned_cases(cfg))}
-        self.thread = threading.Thread(target=self._run, args=(run, cfg), daemon=True)
+        self.thread = threading.Thread(target=self._run, args=(run, cfg, checkpoint), daemon=True)
         self.thread.start()
         return run["id"]
 
@@ -747,7 +751,7 @@ class BenchRunner:
             threading.Thread(target=resp.close, daemon=True).start()
 
     # -- the actual work ---------------------------------------------------
-    def _run(self, run, cfg):
+    def _run(self, run, cfg, checkpoint=None):
         sampler_class = endpoints.UnavailableSampler if cfg.get("provider") == "openai" and not cfg.get("endpoint_inference_local") else power.PowerSampler
         sampler = sampler_class(interval_ms=cfg["power_interval_ms"],
                                      gpu_index=cfg["gpu_index"],
@@ -863,6 +867,10 @@ class BenchRunner:
                                 if prior_failure:
                                     mode_failed = prior_failure
                                 continue
+                            if checkpoint and not checkpoint():
+                                self.cancel_event.set()
+                            if self.cancel_event.is_set():
+                                break
                             tag = {"model": model, "target_tokens": size, "mtp": mtp, "concurrency": concurrency}
                             if unavailable:
                                 for rep in pending:
@@ -909,11 +917,15 @@ class BenchRunner:
                                                           message=detail.get("error", "load failed")[:600], load_s=detail.get("load_s")), done)
                                 continue
                             vram_loaded = (sampler.now() or {}).get("vram_mb")
-                            if cfg["warmup"] and not reused:
+                            warmup_case = cfg["warmup"] and size == cfg["warmup_target_tokens"]
+                            if cfg["warmup"] and not reused and not warmup_case:
                                 self._warmup(model, cfg)
-                            for rep in pending:
+                            for index, rep in enumerate(pending):
+                                if index and checkpoint and not checkpoint():
+                                    self.cancel_event.set()
                                 if self.cancel_event.is_set():
                                     break
+                                reloaded = loaded is None
                                 if loaded is None:
                                     ok, detail, offload = self._load_with_fallback(model, needed, cfg, mtp, parallel)
                                     if not ok:
@@ -924,11 +936,21 @@ class BenchRunner:
                                     loaded = {"key": load_key, "ok": ok, "detail": detail, "offload": offload}
                                     reused = False
                                     vram_loaded = (sampler.now() or {}).get("vram_mb")
-                                    if cfg["warmup"]:
+                                    if cfg["warmup"] and not warmup_case:
                                         self._warmup(model, cfg)
                                 done += 1
-                                result = self._one_test(run, cfg, model, size, rep, reps, detail, offload,
-                                                        needed, vram_loaded, cpt, mtp, concurrency)
+                                prime = warmup_case and (not index or reloaded)
+                                warmup_failure = self._warmup_case(model, cfg, size, cpt, concurrency) if prime else None
+                                if warmup_failure and (warmup_failure["fail_kind"] == FAIL_TIMEOUT or warmup_failure["status"] == "cancelled"
+                                                       or warmup_failure.get("recovery_error")):
+                                    result = dict(tag, repeat=rep, load_s=detail.get("load_s"), **warmup_failure)
+                                else:
+                                    if warmup_failure:
+                                        self.log(warmup_failure["message"], level="warn")
+                                    result = self._one_test(run, cfg, model, size, rep, reps, detail, offload,
+                                                            needed, vram_loaded, cpt, mtp, concurrency)
+                                if prime:
+                                    result["representative_warmup"] = warmup_failure["status"] if warmup_failure else "completed"
                                 result.update(per_request_context_length=per_request, requested_total_context=needed,
                                               load_parallel_capacity=parallel, context_policy=cfg["context_policy"],
                                               load_reused=reused)
@@ -1049,8 +1071,16 @@ class BenchRunner:
                      % (attempt, (detail.get("error") or "")[:200]), level="warn")
         return False, last, attempts[-1]
 
+    def _warmup_case(self, model, cfg, size, cpt, concurrency):
+        """Prime the first workload shape with a fresh prompt outside the measured request."""
+        self.live.update(phase="warmup", size=size, concurrency=concurrency)
+        self.emit("phase", phase="warmup", model=model, size=size, concurrency=concurrency)
+        prompt, meta = corpus.build_prompt(size, chars_per_token=cpt)
+        return self._concurrent_test({"nonce": meta["nonce"]}, dict(cfg, max_tokens=8),
+                                     model, prompt, concurrency, None, warmup=True)
+
     def _warmup(self, model, cfg):
-        """A tiny request so the first measured prefill is not paying for lazy init."""
+        """Send a small request after loading the engine."""
         self.live["phase"] = "warmup"
         self.emit("phase", phase="warmup", model=model)
         try:
@@ -1386,7 +1416,7 @@ class BenchRunner:
                  level="ok")
         return base
 
-    def _concurrent_test(self, base, cfg, model, prompt, concurrency, vram_loaded, budget=None):
+    def _concurrent_test(self, base, cfg, model, prompt, concurrency, vram_loaded, budget=None, warmup=False):
         """Run a group of streams together; group power covers the entire window."""
         base["concurrency"] = concurrency
         from . import PHASE_PROTOCOL
@@ -1479,6 +1509,14 @@ class BenchRunner:
             "message": "Cancelled by the user." if self.cancel_event.is_set() else "Group timed out."}
             for i, r in enumerate(results)]
         successes = [r for r in snapshot if r["status"] == "ok"]
+        if warmup:
+            if len(successes) == concurrency and not self.cancel_event.is_set():
+                return None
+            failure = next((r for r in snapshot if r["status"] != "ok"), {})
+            return {"status": "cancelled" if self.cancel_event.is_set() else "failed",
+                    "fail_kind": FAIL_TIMEOUT if timed_out else failure.get("fail_kind", FAIL_ERROR),
+                    "message": "Warm-up: " + failure.get("message", "Requests were cancelled."),
+                    "recovery_error": recovery_error}
         from .collective_metrics import _sum_int
         completion_total = _sum_int(r.get("completion_tokens") for r in successes)
         window = self.sampler.window(start, end)

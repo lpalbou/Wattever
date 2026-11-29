@@ -31,11 +31,13 @@ class PlanningTests(unittest.TestCase):
         run['results'] = [dict(base, status='failed')]
         self.assertEqual(len(runner.completed_cases(run, cfg)), 2)
 
-    def schedule(self, fixed=False, rows=None):
+    def schedule(self, fixed=False, rows=None, warmup_target=None):
         r = runner.BenchRunner()
         r.cli = MagicMock()
         r.cli.server_running.return_value = True
         cfg = dict(self.cfg, context_policy='fixed' if fixed else 'per_test')
+        if warmup_target:
+            cfg.update(warmup=True, warmup_target_tokens=warmup_target)
         run = dict(id='mock', gpu={}, results=copy.deepcopy(rows or []))
         sampler = MagicMock(source='mock', error=None)
         sampler.measure_idle.return_value = {}
@@ -52,10 +54,15 @@ class PlanningTests(unittest.TestCase):
                         repeat=rep, status='ok', _cpt=4.5)
         r._load_with_fallback = load
         r._one_test = one
+        r._warmup = MagicMock()
+        r._warmup_case = MagicMock(return_value=None)
         with patch.object(runner.power, 'PowerSampler', return_value=sampler), patch.object(runner.store, 'save'):
             r._run(run, cfg)
         self.assertEqual(run['status'], 'completed', run.get('error'))
         self.assertEqual(r.live['done'], 8)
+        if warmup_target:
+            self.assertEqual([(args[0], args[2], args[4]) for args, _ in r._warmup_case.call_args_list],
+                             [('a', 512, 1), ('a', 512, 2), ('b', 512, 1), ('b', 512, 2)])
         return loads, tests, run
 
     def test_every_model_finishes_before_next_model(self):
@@ -63,6 +70,18 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual([x[0] for x in tests], ['a'] * 4 + ['b'] * 4)
         self.assertEqual(len(loads), 8)
         self.assertEqual(loads[2][1], runner.context_budget(512, self.cfg, 2)[1])
+
+    def test_first_case_warmup_is_excluded_from_measured_rows(self):
+        _, tests, run = self.schedule(warmup_target=512)
+        self.assertEqual(len(run['results']), len(tests))
+        bench = runner.BenchRunner()
+        with patch.object(bench, '_measure_completion', return_value={}) as request:
+            self.assertIsNone(bench._warmup_case('a', self.cfg, 512, 4.6, 2))
+        calls = [call.args for call in request.call_args_list]
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(call[3] == 8 for call in calls))
+        self.assertNotEqual(calls[0][2].splitlines()[0], calls[1][2].splitlines()[0])
+        self.assertEqual(calls[0][2].splitlines()[1:], calls[1][2].splitlines()[1:])
 
     def test_fixed_allocation_loads_once_per_model(self):
         loads, tests, run = self.schedule(fixed=True)

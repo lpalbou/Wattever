@@ -1,13 +1,14 @@
 import sys, tempfile, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wattever import server, store, runner, capabilities
+from wattever import server, store, runner, capabilities, evaluations
 from http.server import ThreadingHTTPServer
 session = tempfile.TemporaryDirectory()
 store.RUNS_DIR = session.name + '/runs'
 store.TRASH_DIR = session.name + '/trash'
 store.CONFIG_PATH = session.name + '/config.json'
 capabilities.RUNS_DIR = session.name + '/capabilities'
+evaluations.SETS_DIR = session.name + '/evaluations'
 run = {'id':'smoke', 'label':'NVIDIA GeForce RTX 5060 Ti', 'created_at':'2026-10-26T12:00:00+00:00', 'status':'completed', 'gpu':{'name':'NVIDIA GeForce RTX 5060 Ti','vram_total_mb':16384, 'power_readable':True}, 'host':{'cpu':'Smoke CPU','ram_gb':32}, 'config':dict(runner.DEFAULT_CONFIG, models=['model-a']), 'results':[{'model':'model-a','target_tokens':512,'status':'ok','concurrency':1,'prefill_tps':100,'decode_tps':50}, {'model':'model-a','target_tokens':512,'status':'ok','concurrency':2,'aggregate_completion_tps':75,'completed_requests':2,'requests':[{'status':'ok','decode_tps':40,'prompt_tokens':512},{'status':'ok','decode_tps':35,'prompt_tokens':512}]}]}
 run['results'].extend([
     {'model':'model-b','target_tokens':512,'status':'ok','concurrency':1,'prefill_tps':150,'decode_tps':60},
@@ -91,6 +92,7 @@ server.BENCH = FakeBench()
 # Every benchmark in this fixture is simulated. Keep the isolated UI test
 # independent of jobs running in a real helper on the same workstation.
 server._other_helper_running = lambda current_port: False
+server._helper_activity = lambda port: None
 
 class Handler(server.Handler):
     def do_GET(self):

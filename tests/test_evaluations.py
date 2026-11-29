@@ -31,7 +31,7 @@ class FakeSpeedBench:
     def running(self):
         return bool(self.thread and self.thread.is_alive())
 
-    def start(self, config, evaluation_set=None):
+    def start(self, config, evaluation_set=None, checkpoint=None):
         self.configs.append(copy.deepcopy(config))
         run_id = "speed-%d" % len(self.configs)
         store.save(speed_run(run_id, evaluation_set))
@@ -41,6 +41,24 @@ class FakeSpeedBench:
 
     def cancel(self):
         pass
+
+
+class FakeLmStudio:
+    def __init__(self):
+        self.context = 8192
+        self.loads = []
+
+    def ps(self):
+        return [{"modelKey": "fixture-model", "identifier": "fixture-model", "contextLength": self.context}] if self.context else []
+
+    def load(self, model, context_length, **kwargs):
+        self.context = context_length
+        self.loads.append(context_length)
+        return True, {"identifier": model, "context_length": self.context}
+
+    def unload_confirmed(self, model):
+        self.context = None
+        return True
 
 
 def answer(model, prompt, *args, **kwargs):
@@ -69,6 +87,9 @@ class EvaluationSetTests(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "capabilities"))
         self.cap = capabilities.CapabilityRunner()
         self.speed = FakeSpeedBench()
+        discovery = patch.object(evaluations.endpoints, "list_models", return_value=[])
+        discovery.start()
+        self.addCleanup(discovery.stop)
         self.base = {"provider": "openai", "endpoint_base_url": "http://localhost:9/v1", "endpoint_id": "test-route",
                      "endpoint_label": "Fixture", "model": "fixture-model", "endpoint_inference_local": False}
 
@@ -90,9 +111,20 @@ class EvaluationSetTests(unittest.TestCase):
                 on_ids = set(capabilities.select_item_ids(ids, step["sample_size"], 0))
                 off_ids = set(capabilities.select_item_ids(ids, off[suite_id]["sample_size"], 0))
                 self.assertLessEqual(on_ids, off_ids, (profile, suite_id))
-                self.assertGreater(step["max_tokens"], off[suite_id]["max_tokens"], "reasoning needs a larger budget")
+                self.assertGreaterEqual(step["max_tokens"], off[suite_id]["max_tokens"])
+                self.assertGreaterEqual(off[suite_id]["max_tokens"], 16384)
         self.assertEqual(evaluations.plan("quick", "none", True)[0]["kind"], "speed")
         with self.assertRaises(ValueError): evaluations.plan("medium")
+
+    def test_longbench_allowance_covers_its_longest_prompt_and_full_output(self):
+        datasets.register_bundled_suites()
+        tasks = capabilities.suite_manifest("longbench-v2-le64k-v2")["tasks"]
+        context = evaluations.GuidedCapabilityContext(self.base, lambda: False)
+        setup = {}
+        cfg = capabilities._validate_config(dict(self.base, max_tokens=16384))
+        context.prepare(cfg, tasks, setup)
+        self.assertGreater(setup["estimated_prompt_tokens"], 64000)
+        self.assertGreaterEqual(setup["target_context_tokens"], setup["estimated_prompt_tokens"] + 16384)
 
     def test_set_runs_speed_then_suites_and_tags_every_result(self):
         set_id, manifest = self.run_set(dict(self.base, profile="quick", label="M5 Ultra · fixture"))
@@ -108,7 +140,7 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertEqual(speed["evaluation_set"]["step"], "speed")
         first, second = (self.cap.load(step["run_id"]) for step in manifest["steps"][1:])
         self.assertEqual(first["protocol"]["sample_size_requested"], 6)
-        self.assertEqual(first["protocol"]["max_tokens"], 256)
+        self.assertEqual(first["protocol"]["max_tokens"], 16384)
         self.assertEqual(first["protocol"]["sampling"]["temperature"], 0)
         self.assertEqual(second["summary"]["planned"], 24)
         for run in (first, second):
@@ -148,13 +180,14 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertFalse(queue.running)
         manifest = evaluations.load_manifest(set_id)
         self.assertEqual(manifest["status"], "completed")
-        self.assertEqual(manifest["profile_version"], 2)
+        self.assertEqual(manifest["profile_version"], 4)
         cfg = self.speed.configs[0]
         self.assertEqual(cfg["sizes"], [512, 5000, 10000, 20000, 40000, 80000, 120000])
         self.assertEqual(cfg["concurrency_levels"], [1, 2])
         self.assertEqual(cfg["repeats"], 2)
         self.assertEqual(cfg["max_tokens"], 256)
         self.assertTrue(cfg["warmup"])
+        self.assertEqual(cfg["warmup_target_tokens"], 512)
 
     def test_resuming_a_version_one_speed_step_keeps_its_original_workload(self):
         queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
@@ -167,6 +200,7 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertFalse(queue.running)
         self.assertEqual(self.speed.configs[0]["concurrency_levels"], [1])
         self.assertEqual(self.speed.configs[0]["repeats"], 1)
+        self.assertIsNone(self.speed.configs[0]["warmup_target_tokens"])
         self.assertEqual(evaluations.load_manifest(manifest["id"])["profile_version"], 1)
 
     def test_cancel_marks_queued_sets_cancelled(self):
@@ -181,16 +215,101 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertEqual([evaluations.load_manifest(i)["status"] for i in ids], ["cancelled", "cancelled"])
         self.assertTrue(evaluations.interrupted({"status": "queued"}))
 
+    def test_pause_finishes_current_answer_and_resumes_without_repeating_it(self):
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        entered, release = threading.Event(), threading.Event()
+        requests = []
+
+        def request(model, prompt, *args, **kwargs):
+            requests.append((model, prompt))
+            if len(requests) == 4:
+                entered.set()
+                release.wait(5)
+            return answer(model, prompt, *args, **kwargs)
+
+        body = {key: value for key, value in self.base.items() if key != "model"}
+        with patch.object(evaluations, "PROFILES", TINY), patch.object(capabilities.lmstudio, "measure_completion", side_effect=request):
+            batch = queue.start(dict(body, profile="quick", include_speed=False, models=["model-a", "model-b"]))
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertFalse(queue.pause("different-batch"))
+                self.assertTrue(queue.pause(batch))
+                self.assertTrue(queue.status()["pausing"])
+                release.set()
+                deadline = time.monotonic() + 5
+                while not queue.status()["paused"] and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                paused = queue.status()
+                self.assertTrue(paused["paused"])
+                self.assertFalse(paused["pausing"])
+                self.assertEqual(paused["current_step"]["done"], 4)
+                self.assertEqual(len(self.cap.load(paused["current_step"]["run_id"])["results"]), 4)
+                self.assertGreater(paused["progress"]["batch"]["remaining_s"], paused["progress"]["model"]["remaining_s"])
+                self.assertEqual(paused["progress"]["batch"]["total"], 60)
+                time.sleep(0.06)
+                self.assertEqual(len(requests), 4)
+                self.assertEqual(queue.status()["progress"], paused["progress"])
+                self.assertFalse(queue.resume("different-batch"))
+                self.assertTrue(queue.resume(batch))
+                queue.thread.join(timeout=10)
+                self.assertFalse(queue.running)
+                self.assertEqual(len(requests), 60)
+                self.assertEqual(queue.status()["progress"]["batch"]["done"], 60)
+            finally:
+                release.set()
+                if queue.running:
+                    queue.cancel(batch)
+                    queue.thread.join(timeout=5)
+
     def test_reasoning_set_uses_reasoning_budgets_sampling_and_repeats(self):
         _, manifest = self.run_set(dict(self.base, profile="quick", include_speed=False, endpoint_reasoning_effort="low"))
         self.assertEqual(manifest["reasoning_sampling"], evaluations.REASONING_SAMPLING)
         first, second = (self.cap.load(step["run_id"]) for step in manifest["steps"])
         self.assertEqual(first["protocol"]["sample_size_requested"], 3)
-        self.assertEqual(first["protocol"]["max_tokens"], 512)
+        self.assertEqual(first["protocol"]["max_tokens"], 16384)
         self.assertEqual(first["protocol"]["sampling"]["temperature"], 0.6)
         self.assertTrue(first["protocol"]["sampling"]["send_seed"])
         self.assertEqual(second["protocol"]["repeats"], 2)
         self.assertEqual(self.speed.configs, [])
+
+    def test_managed_handoff_reserves_output_and_recovers_from_tokenizer_underestimate(self):
+        engine = FakeLmStudio()
+        attempts = []
+
+        def request(model, prompt, output, *args, **kwargs):
+            self.assertEqual(output, 16384)
+            self.assertGreater(engine.context, output)
+            attempts.append((prompt, engine.context))
+            if len(attempts) == 1:
+                raise RuntimeError('request exceeds the available context: {"n_prompt_tokens": 20020}')
+            return answer(model, prompt, *args, **kwargs)
+
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        with patch.object(evaluations, "PROFILES", TINY), patch.object(evaluations.lmstudio, "LmsCli", return_value=engine), \
+                patch.object(evaluations.lmstudio, "list_models", return_value=[{"id": "fixture-model", "max_context_length": 131072}]), \
+                patch.object(evaluations.lmstudio, "measure_completion", side_effect=request):
+            set_id = queue.start({"provider": "lmstudio", "model": "fixture-model", "profile": "quick"})
+            queue.thread.join(timeout=10)
+        self.assertFalse(queue.running)
+        manifest = evaluations.load_manifest(set_id)
+        self.assertEqual(manifest["status"], "completed")
+        self.assertEqual(attempts[0][0], attempts[1][0])
+        self.assertGreaterEqual(attempts[1][1], 20020 + 16384)
+        first = self.cap.load(manifest["steps"][1]["run_id"])
+        self.assertEqual(first["summary"]["errors"], 0)
+        self.assertEqual(first["context_setup"]["context_tokens"], attempts[1][1])
+        self.assertEqual(first["results"][0]["context_tokens"], attempts[1][1])
+        self.assertIsNone(engine.context)
+
+    def test_external_reported_context_below_output_budget_fails_before_requests(self):
+        models = [{"id": "fixture-model", "loaded_context_length": 8192, "max_context_length": 131072}]
+        with patch.object(evaluations.endpoints, "list_models", return_value=models), \
+                patch.object(evaluations.lmstudio, "LmsCli") as cli:
+            _, manifest = self.run_set(dict(self.base, profile="quick", include_speed=False))
+        self.assertEqual(manifest["status"], "partial")
+        self.assertIn("8,192 context tokens", manifest["steps"][0]["diagnostic"])
+        self.assertEqual(self.cap.load(manifest["steps"][0]["run_id"])["summary"]["attempts"], 0)
+        cli.assert_not_called()
 
     def test_export_shares_speed_capabilities_or_both_and_imports_elsewhere(self):
         set_id, manifest = self.run_set(dict(self.base, profile="quick"))
@@ -272,7 +391,8 @@ class EvaluationSetTests(unittest.TestCase):
 
     def test_resume_runs_only_unfinished_steps(self):
         set_id, manifest = self.run_set(dict(self.base, profile="quick"))
-        manifest["steps"][2]["status"] = "error"
+        manifest["profile_version"] = 3
+        manifest["steps"][2].update(status="error", max_tokens=4096)
         manifest["status"] = "running"
         evaluations.save_manifest(manifest)
         before = len(self.speed.configs)
@@ -281,6 +401,35 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertEqual(resumed["status"], "completed")
         self.assertEqual(resumed["steps"][1]["run_id"], manifest["steps"][1]["run_id"])
         self.assertNotEqual(resumed["steps"][2]["run_id"], manifest["steps"][2]["run_id"])
+        run = self.cap.load(resumed["steps"][2]["run_id"])
+        self.assertEqual(run["context_setup"]["output_tokens"], 4096)
+
+    def test_resume_batch_keeps_finished_steps_and_upgrades_only_unstarted_sets(self):
+        first_id, started = self.run_set(dict(self.base, profile="quick"))
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        with patch.object(evaluations, "PROFILES", TINY), patch.object(capabilities.lmstudio, "measure_completion", side_effect=answer):
+            started.update(profile_version=1, status="cancelled")
+            started["steps"][2].update(status="error", max_tokens=2048)
+            evaluations.save_manifest(started)
+            queued, _ = queue._prepare(dict(self.base, profile="quick"), "next-model")
+            queued.update(profile_version=1, status="cancelled")
+            queued["steps"][0].update(concurrency_levels=[1])
+            evaluations.save_manifest(queued)
+            ids = [first_id, queued["id"]]
+            body = dict(self.base, model=None, models=["fixture-model", "next-model"], resume_set_ids=ids, upgrade_unstarted=True)
+            with self.assertRaisesRegex(ValueError, "same model"):
+                queue.start(dict(body, resume_set_ids=ids[::-1]))
+            self.assertEqual(queue.start(body), first_id)
+            queue.thread.join(timeout=10)
+        self.assertFalse(queue.running)
+        self.assertEqual(queue.status()["set_ids"], ids)
+        first, second = (evaluations.load_manifest(i) for i in ids)
+        self.assertEqual(first["steps"][0]["run_id"], started["steps"][0]["run_id"])
+        self.assertEqual(first["steps"][2]["max_tokens"], 2048)
+        self.assertEqual(first["profile_version"], 1)
+        self.assertEqual(second["steps"][0]["concurrency_levels"], [1, 2])
+        self.assertEqual(second["steps"][2]["max_tokens"], 16384)
+        self.assertEqual(second["profile_version"], evaluations.PROFILE_VERSION)
 
 
 class EvaluationApiTests(unittest.TestCase):

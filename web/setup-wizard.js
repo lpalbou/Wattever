@@ -144,14 +144,14 @@
     const speed = p.speed;
     const cases = speed ? speed.sizes.length * speed.concurrency_levels.length * speed.repeats : 0;
     const workload = `${speed ? `<section class="wiz-speed-plan" aria-label="Speed tests per model">
-      <header><span class="wiz-plan-icon" aria-hidden="true">${icon.speed}</span><div><h4>Speed & throughput</h4><p>Response speed and combined throughput across prompt lengths.</p></div><span class="wiz-repeat-badge">${speed.repeats} ${speed.repeats === 1 ? 'repeat' : 'repeats'}</span></header>
+      <header><span class="wiz-plan-icon" aria-hidden="true">${icon.speed}</span><div><h4>Speed & throughput</h4><p>${speed.warmup_target_tokens ? `Includes a separate warm-up at ${escape(speed.warmup_target_tokens)} tokens for each query count.` : 'Response speed and combined throughput across prompt lengths.'}</p></div><span class="wiz-repeat-badge">${speed.repeats} ${speed.repeats === 1 ? 'repeat' : 'repeats'}</span></header>
       <div class="wiz-speed-facts"><span><b>${escape(concurrencyText(speed))}</b></span><span>${cases} measured tests per model</span></div>
       <p class="wiz-contexts">${speed.sizes.map(tokens).join(' → ')} tokens</p>
       <p class="wiz-plan-note">${speed.repeats > 1 ? 'Each case is measured twice. ' : 'Each case is measured once. '}Warm-up first · up to ${speed.max_tokens} output tokens per query.</p>
     </section>` : ''}${p.steps.length ? `<section class="wiz-cap-plan" aria-label="Capability tests per model"><header><h4>Capabilities</h4><span>${p.questions.toLocaleString()} scored answers per model</span></header>
       <div class="wiz-suite-grid">${p.steps.map(step => {
         const suite = SUITES[step.suite_id] || {name:step.suite_name || suiteTitle(step.suite_id), subject:'Capability evaluation', tone:'knowledge'};
-        return `<article class="wiz-suite" data-suite-tone="${suite.tone}"><h5>${escape(suite.name)}</h5><p>${escape(suite.subject)}</p><span><b>${step.questions.toLocaleString()}</b> questions${step.repeats > 1 ? ` · ${step.repeats} repeats` : ''}</span></article>`;
+        return `<article class="wiz-suite" data-suite-tone="${suite.tone}"><h5>${escape(suite.name)}</h5><p>${escape(suite.subject)}</p><span><b>${step.questions.toLocaleString()}</b> questions${step.repeats > 1 ? ` · ${step.repeats} repeats` : ''}${Number.isFinite(step.max_tokens) ? ` · ${tokens(step.max_tokens)} output tokens` : ''}</span></article>`;
       }).join('')}</div></section>` : ''}`;
     const effort = EFFORTS.find(([value]) => value === state.effort)?.[1] || state.effort;
     return `<h3 class="wiz-q">Ready to start</h3>
@@ -164,7 +164,7 @@
       <div class="wiz-workload">${workload}</div>
       <label for="wiz-label">Name this setup <span class="dim">public, shown with the results</span></label>
       <input id="wiz-label" type="text" maxlength="160" value="${escape(state.label)}" placeholder="${escape(defaultLabel())}">
-      <p class="hint">Keep this computer awake and the server running. You can follow progress on System, stop at any time and resume later from Share.</p>`;
+      <p class="hint">Keep this computer awake and the server running. Follow progress on System.${state.profiles?.[state.profile]?.version >= 3 ? ' You can pause there and resume while the helper stays open.' : ''} If you stop the run, open Share to resume unfinished steps.</p>`;
   }
   function defaultLabel() {
     return [machineName(), state.provider === 'lmstudio' ? 'LM Studio' : (state.connection?.endpoint_label || '')].filter(Boolean).join(' · ').slice(0, 160);
@@ -304,32 +304,141 @@
     const status = step.status || 'pending';
     return status === 'completed' ? 'done' : status === 'running' ? 'running' : ['error', 'cancelled', 'interrupted'].includes(status) ? 'failed' : 'pending';
   }
+  const duration = seconds => {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return [h ? h + 'h' : '', h || m ? m + 'm' : '', !h ? s % 60 + 's' : ''].filter(Boolean).join(' ');
+  };
+  const stepUnits = step => step.kind === 'speed'
+    ? (step.sizes?.length || 0) * (step.concurrency_levels?.length || 1) * (step.repeats || 1)
+    : (step.questions || 0) * (step.repeats || 1);
+  const settled = step => ['completed', 'error', 'cancelled', 'interrupted'].includes(step.status);
+  const age = timestamp => timestamp ? Math.max(0, (Date.now() - Date.parse(timestamp)) / 1000) : null;
+  let oldSetId, observedModelStart, oldSpeedRun;
+  async function legacyProgress(status) {
+    const set = status.evaluation_set;
+    if (!set || !status.running) return;
+    const step = status.current_step;
+    const slot = status.position ?? 0;
+    if (oldSetId !== set.id) {
+      oldSetId = set.id; observedModelStart = Date.now(); oldSpeedRun = null;
+    }
+    const current = set.steps.find(item => item.run_id && item.run_id === step?.run_id);
+    let live;
+    if (current) {
+      try {
+        const source = await ui.api(current.kind === 'speed' ? '/api/status' : '/api/capabilities/status');
+        if (source.run_id === current.run_id) {
+          live = source;
+          Object.assign(current, {done:source.live?.done, total:source.live?.total, phase:source.live?.phase});
+          status.current_step = current;
+        }
+      } catch (_) { /* The guided status is still available. */ }
+    }
+    const total = set.steps.reduce((sum, item) => sum + stepUnits(item), 0);
+    const done = set.steps.reduce((sum, item) => sum + (settled(item) ? stepUnits(item) : item.done || 0), 0);
+    const speed = set.steps.find(item => item.kind === 'speed' && item.status === 'completed' && item.run_id);
+    if (speed && !oldSpeedRun) {
+      try { oldSpeedRun = await ui.api('/api/runs/' + encodeURIComponent(speed.run_id)); }
+      catch (_) { /* The saved speed result may be unavailable. */ }
+    }
+    const sample = age(live?.run?.created_at), completed = current?.done || 0;
+    const rates = {};
+    if (sample > 0 && completed >= (current?.kind === 'speed' ? 1 : 3)) rates[current.kind] = sample / completed;
+    const speedElapsed = (Date.parse(oldSpeedRun?.finished_at) - Date.parse(oldSpeedRun?.created_at)) / 1000;
+    if (speedElapsed > 0 && stepUnits(speed)) rates.speed = speedElapsed / stepUnits(speed);
+    const future = Math.max(0, (status.set_ids?.length || 1) - slot - 1);
+    const estimate = (items, count) => {
+      let seconds = 0;
+      for (const item of items) {
+        const units = Math.max(0, count(item));
+        if (units && !rates[item.kind]) return null;
+        seconds += units * (rates[item.kind] || 0);
+      }
+      return seconds;
+    };
+    const modelETA = estimate(set.steps.filter(item => !settled(item)), item => stepUnits(item) - (item.done || 0));
+    const futureETA = future ? estimate(set.steps, item => future * stepUnits(item)) : 0;
+    const modelStart = slot === 0 ? set.created_at : oldSpeedRun?.created_at;
+    status.progress = {
+      model: {elapsed_s: age(modelStart) ?? Math.max((Date.now() - observedModelStart) / 1000, sample || 0),
+              elapsed_approximate:slot > 0 && !modelStart, done, total, remaining_s:modelETA},
+      batch: {elapsed_s:age(set.created_at), done:slot * total + done, total:(slot + future + 1) * total,
+              remaining_s:modelETA != null && futureETA != null ? modelETA + futureETA : null},
+    };
+  }
+  let controlPending = false, controlError = '', progressStatus, pollGeneration = 0;
+  function timingCard(title, metrics, status) {
+    const elapsed = Number.isFinite(metrics?.elapsed_s)
+      ? (metrics.elapsed_approximate ? '≥ ' : '') + duration(metrics.elapsed_s) : '—';
+    const eta = Number.isFinite(metrics?.remaining_s) ? '~' + duration(metrics.remaining_s)
+      : status.running && !status.cancelling ? 'Estimating…' : '—';
+    const fraction = metrics?.total > 0 ? Math.min(1, metrics.done / metrics.total) : 0;
+    return `<div class="wiz-clock"><h4>${title}</h4><dl>
+      <div><dt>Elapsed</dt><dd>${elapsed}</dd></div>
+      <div><dt>Estimated time left</dt><dd>${eta}</dd></div>
+      </dl><div class="progress" role="progressbar" aria-label="${title} progress" aria-valuenow="${Math.round(100 * fraction)}"><div style="width:${100 * fraction}%"></div></div></div>`;
+  }
   function renderProgress(status) {
     const card = $('#wizard-progress'); if (!card) return;
     const set = status.evaluation_set;
+    const launch = $('#launch-card');
+    if (launch?.dataset) launch.dataset.guidedActive = String(!!status.running);
     if (!status.running && !set) { card.hidden = true; return; }
     card.hidden = false;
     const ids = status.set_ids || [], index = status.position ?? 0;
     const steps = set?.steps || [];
-    const done = steps.filter(step => step.status === 'completed').length;
-    const current = steps.find(step => step.status === 'running');
-    const title = status.running ? `Benchmarking ${escape(set?.model || '')}` : `Finished · ${escape(set?.status || '')}`;
-    card.innerHTML = `<header><div><span class="eyebrow">${status.running ? 'RUNNING NOW' : 'LAST RUN'}${ids.length > 1 ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span><h3>${title}</h3></div>
-      <div class="btn-row">${status.running ? `<button type="button" class="btn-sm btn-danger" id="wizard-stop" ${status.cancelling ? 'disabled' : ''}>${status.cancelling ? 'Stopping…' : 'Stop'}</button>` : `<button type="button" class="btn-sm" id="wizard-open-share">Open in Share</button>`}</div></header>
-      <div class="progress"><div style="width:${steps.length ? Math.round(100 * done / steps.length) : 0}%"></div></div>
+    const current = status.current_step || steps.find(step => step.status === 'running');
+    const failure = steps.find(step => step.status === 'error' && step.diagnostic);
+    const phaseDetail = current?.phase === 'warmup' ? 'Warming up' : current?.phase === 'preparing context' ? 'Preparing model context' : '';
+    if (card.dataset) card.dataset.paused = String(!!status.paused);
+    const phase = status.cancelling ? 'Stopping…' : status.paused ? 'Paused' : status.pausing ? 'Pausing after the current test' : status.running ? 'Running now' : 'Last run';
+    const title = status.running ? escape(set?.model || '') : `Finished · ${escape(set?.status || '')}`;
+    const focused = card.contains?.(document.activeElement) ? document.activeElement.id : null;
+    const disabled = controlPending || status.cancelling ? 'disabled' : '';
+    const canResume = status.paused || status.pausing;
+    const showTimings = status.progress || status.running;
+    card.innerHTML = `<header><div><span class="eyebrow" role="status">${phase}${ids.length ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span><h3>${title}</h3></div>
+      <div class="btn-row">${status.running ? `${status.batch_id ? `<button type="button" class="btn-sm" id="wizard-pause" ${disabled}>${status.paused ? 'Resume' : status.pausing ? 'Keep running' : 'Pause'}</button>` : ''}
+        <button type="button" class="btn-sm btn-danger" id="wizard-stop" ${disabled}>${status.cancelling ? 'Stopping…' : 'Stop'}</button>` : `<button type="button" class="btn-sm" id="wizard-open-share">Open in Share</button>`}</div></header>
+      ${controlError ? `<p class="wiz-error" role="alert">${escape(controlError)}</p>` : ''}
+      ${showTimings ? `<div class="wiz-clocks">${timingCard('Current model', status.progress?.model, status)}${timingCard('Whole batch', status.progress?.batch, status)}</div>
+      <p class="hint">Estimates use measured pace. Future suites and models can run at different speeds.${status.paused ? ' Elapsed time is frozen until you resume.' : ''}</p>` : ''}
       <ol class="wiz-track">${steps.map(step => `<li data-state="${stepState(step)}"><span></span>${escape(step.kind === 'speed' ? 'Speed' : suiteTitle(step.suite_id || step.step))}${step.result && Number.isFinite(step.result.accuracy) ? ` <b>${(100 * step.result.accuracy).toFixed(1)}%</b>` : ''}</li>`).join('')}</ol>
-      <p class="hint">${current ? 'Now: ' + escape(current.kind === 'speed' ? 'speed benchmark' : suiteTitle(current.suite_id)) + '. Live details are in ' + (current.kind === 'speed' ? 'Benchmarks' : 'Capabilities') + '.' : ''}</p>`;
-    $('#wizard-stop')?.addEventListener('click', async () => { await post('/api/evaluations/cancel', {}); poll(); });
+      ${current ? `<p class="hint">${escape(current.kind === 'speed' ? 'Speed' : suiteTitle(current.suite_id))}${phaseDetail && !status.paused ? ` · ${phaseDetail}` : ''}${Number.isFinite(current.done) && current.total ? ` · ${current.done.toLocaleString()} / ${current.total.toLocaleString()} ${current.kind === 'speed' ? 'tests' : 'answers'}` : ''} <button type="button" class="btn-sm" id="wizard-live-details">Live details</button></p>` : ''}
+      ${failure ? `<p class="wiz-error">${escape(failure.kind === 'speed' ? 'Speed' : suiteTitle(failure.suite_id))} · ${escape(failure.diagnostic)}</p>` : ''}`;
+    if (focused) document.getElementById?.(focused)?.focus({preventScroll:true});
+    $('#wizard-pause')?.addEventListener('click', () => control(canResume ? 'resume' : 'pause', status));
+    $('#wizard-stop')?.addEventListener('click', () => control('cancel', status));
+    $('#wizard-live-details')?.addEventListener('click', () => ui.showPanel(current.kind === 'speed' ? 'run' : 'capabilities'));
     $('#wizard-open-share')?.addEventListener('click', () => ui.showPanel('share'));
   }
+  async function control(action, status) {
+    if (controlPending) return;
+    controlPending = true;
+    controlError = '';
+    renderProgress(status);
+    try { await post('/api/evaluations/' + action, {batch_id:status.batch_id}); }
+    catch (error) { controlError = error.message; }
+    finally { controlPending = false; poll(); }
+  }
   async function poll() {
+    const generation = ++pollGeneration;
+    clearTimeout(timer);
     try {
       const status = await ui.api('/api/evaluations/status');
+      if (!status.progress && status.running) await legacyProgress(status);
+      if (generation !== pollGeneration) return;
+      if (progressStatus?.set_ids?.[0] !== status.set_ids?.[0]) controlError = '';
+      const wasRunning = progressStatus?.running;
+      progressStatus = status;
       renderProgress(status);
-      clearTimeout(timer);
-      if (status.running) timer = setTimeout(poll, 3000);
-      else root.WatteverEvaluationSets?.refresh?.();
-    } catch (_) { clearTimeout(timer); timer = setTimeout(poll, 10000); }
+      if (wasRunning && !status.running) {
+        root.WatteverEvaluationSets?.refresh?.();
+        refreshActivity();
+      }
+      timer = setTimeout(poll, status.running ? 3000 : 10000);
+    } catch (_) { if (generation === pollGeneration) timer = setTimeout(poll, 10000); }
   }
   function track() { clearTimeout(timer); poll(); refreshActivity(); }
 
@@ -339,7 +448,7 @@
     if (activity.here === 'evaluation') return 'A guided benchmark is running. Follow it below.';
     if (activity.here) return `A ${activity.here === 'speed' ? 'speed benchmark' : 'capability evaluation'} is running in this helper.`;
     const other = activity.other_helpers[0];
-    const what = other.kind === 'speed' ? 'a speed benchmark' : `${suiteTitle(other.suite_id)}${Number.isFinite(other.done) && other.total ? ` (${other.done}/${other.total})` : ''}`;
+    const what = other.kind === 'speed' ? 'a speed benchmark' : other.kind === 'evaluation' ? 'a guided benchmark' : `${suiteTitle(other.suite_id)}${Number.isFinite(other.done) && other.total ? ` (${other.done}/${other.total})` : ''}`;
     return `Another Wattever helper (port ${other.port}) is running ${what}${other.model ? ' on ' + other.model : ''}.`;
   }
   function renderActivity(activity) {

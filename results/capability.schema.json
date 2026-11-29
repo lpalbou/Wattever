@@ -16,6 +16,14 @@
     }},
     "model_configuration": {"type": "object", "required": ["fingerprint_version", "model", "request_model", "endpoint", "quantization", "reasoning", "mtp", "configuration_id"]},
     "configuration_id": {"$ref": "#/$defs/digest"},
+    "context_setup": {"type": "object", "properties": {
+      "estimated_prompt_tokens": {"type": "integer", "minimum": 0},
+      "output_tokens": {"type": "integer", "minimum": 1},
+      "target_context_tokens": {"type": "integer", "minimum": 1},
+      "requested_context_tokens": {"type": "integer", "minimum": 1},
+      "context_tokens": {"type": ["integer", "null"], "minimum": 1},
+      "context_source": {"enum": ["lmstudio_loaded", "endpoint_reported", "user_reported", "advertised_model_limit", "unreported"]}
+    }},
     "suite_digest": {"$ref": "#/$defs/digest"},
     "evaluation_key": {"$ref": "#/$defs/digest"},
     "suite": {"type": "object", "required": ["id", "name", "version", "source", "scoring_version", "digest", "tasks"], "properties": {
@@ -36,6 +44,7 @@
       "repeat": {"type": "integer", "minimum": 0},
       "response": {"type": "string", "maxLength": 200000},
       "finish_reason": {"type": ["string", "null"]},
+      "context_tokens": {"type": ["integer", "null"], "minimum": 1},
       "answer_observation": {"enum": ["visible_answer", "missing_visible_answer"]},
       "observed_output": {"type": ["object", "null"], "description": "Visible/reasoning/stream-complete observation flags from bounded transport capture, distinct from token-limit grading."},
       "timing_scope": {"type": ["object", "null"]}

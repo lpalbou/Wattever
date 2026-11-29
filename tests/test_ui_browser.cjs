@@ -154,6 +154,57 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await screenshot('wizard-review-full-mobile');
     await evaluate('document.querySelector("#wiz-close").click()');
     await send('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await evaluate(`(async () => {
+      window.__guidedApi = WatteverUI.api;
+      const suite = {kind:'capability', status:'running', suite_id:'ifeval-v2', run_id:'cap-test', done:35, total:200};
+      window.__guided = {running:true, batch_id:'first', set_ids:['first','second','third'], position:0,
+        evaluation_set:{id:'first', model:'model-a', steps:[suite]}, current_step:suite,
+        progress:{model:{elapsed_s:123,remaining_s:456,done:35,total:200},batch:{elapsed_s:123,remaining_s:1200,done:35,total:600}}};
+      WatteverUI.api = async (route, options) => {
+        if (route === '/api/evaluations/status') return structuredClone(__guided);
+        if (route === '/api/evaluations/pause' || route === '/api/evaluations/resume') {
+          if (JSON.parse(options.body).batch_id !== 'first') throw Error('Wrong batch ID');
+          __guided.paused = route.endsWith('/pause');
+          return {ok:true};
+        }
+        return __guidedApi(route, options);
+      };
+      await WatteverWizard.poll();
+    })()`);
+    await check(`(() => {
+      const panel = document.querySelector('#launch-card > #wizard-progress');
+      const text = panel.textContent;
+      return !panel.hidden && text.includes('MODEL 1 OF 3') && text.includes('Current model') && text.includes('Whole batch') &&
+        text.includes('2m 3s') && text.includes('~7m 36s') && text.includes('~20m 0s') &&
+        document.querySelector('#machine-card').getBoundingClientRect().top > panel.getBoundingClientRect().bottom;
+    })()`, 'Guided benchmark shows both clocks within its launch card, with space above hardware');
+    await screenshot('wizard-batch-progress-desktop');
+    await evaluate('document.querySelector("#wizard-pause").click()');
+    await check('document.querySelector("#wizard-pause").textContent==="Resume" && document.querySelector("#wizard-progress").textContent.includes("Elapsed time is frozen")', 'Pause offers Resume and explains the stopped clock');
+    await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await check('document.querySelector(".wiz-clocks").scrollWidth <= document.querySelector(".wiz-clocks").clientWidth && document.querySelector(".wiz-clock + .wiz-clock").getBoundingClientRect().top > document.querySelector(".wiz-clock").getBoundingClientRect().bottom', 'Progress cards stack on mobile');
+    await screenshot('wizard-batch-paused-mobile');
+    await evaluate('document.querySelector("#wizard-pause").click()');
+    await check('document.querySelector("#wizard-pause").textContent==="Pause"', 'Resume restores the running controls');
+    await evaluate(`(async () => {
+      const started = new Date(Date.now() - 180000).toISOString();
+      const ready = new Date(Date.now() - 120000).toISOString();
+      const speed = {kind:'speed', status:'completed', run_id:'old-speed', sizes:[512,5000], concurrency_levels:[1], repeats:1};
+      const caps = {...__guided.current_step, questions:200, repeats:1};
+      const legacy = {running:true, set_ids:__guided.set_ids, position:0,
+        evaluation_set:{id:'first',model:'model-a',created_at:started,steps:[speed,caps]}, current_step:caps};
+      WatteverUI.api = async (route, options) => {
+        if (route === '/api/evaluations/status') return structuredClone(legacy);
+        if (route === '/api/capabilities/status') return {run_id:caps.run_id, live:{done:35,total:200}, run:{created_at:ready}};
+        if (route === '/api/runs/old-speed') return {created_at:started,finished_at:ready};
+        return __guidedApi(route, options);
+      };
+      await WatteverWizard.poll();
+    })()`);
+    await check(`[...document.querySelectorAll('.wiz-clock dd')].filter(node => node.textContent.startsWith('~')).length === 2 &&
+      !document.querySelector('#wizard-pause') && !!document.querySelector('#wizard-stop')`, 'An active run from an older helper still shows ETA for the model and the batch');
+    await evaluate('WatteverUI.api = __guidedApi; WatteverWizard.poll()');
+    await send('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     // LM Studio selected but not started: that is not "no models".
     await evaluate('fetch("/test/lmstudio-down",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true})}).then(()=>document.querySelector("#helper-connect").click())');
     for (let attempt = 0; attempt < 80 && !await evaluate('state.engine.status==="error"'); attempt++) await delay(50);

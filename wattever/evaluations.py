@@ -10,6 +10,7 @@ result, the capability results, or both, with the manifest restricted to what is
 import copy
 import datetime
 import json
+import math
 import os
 import re
 import tempfile
@@ -17,12 +18,12 @@ import threading
 import time
 import uuid
 
-from . import capabilities, store
+from . import capabilities, endpoints, lmstudio, runner, store
 from .privacy import public_projection
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETS_DIR = os.path.join(ROOT, "results", "evaluations")
-PROFILE_VERSION = 2
+PROFILE_VERSION = 4
 SET_ID = re.compile(r"set-\d{8}-\d{6}-[0-9a-f]{8}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 KINDS = ("speed", "capability")
@@ -33,6 +34,9 @@ SPEED_SIZES = {"quick": [512, 5000, 20000, 80000],
                "full": [512, 5000, 10000, 20000, 40000, 80000, 120000]}
 SPEED_CONCURRENCY = [1, 2]
 SPEED_REPEATS = {"quick": 1, "full": 2}
+CAPABILITY_OUTPUT_MIN = 16_384
+CAPABILITY_CONTEXT_HEADROOM = 1024
+CAPABILITY_CONTEXT_INCREMENT = 4096
 # Per suite: (suite ID, questions with reasoning off, budget off, questions with reasoning on, budget on, repeats on).
 # 0 questions = the whole suite. Subsets come from the seeded ranking in capabilities.select_item_ids, so a
 # smaller subset is always contained in a larger one: reasoning-on quick items are a subset of reasoning-off items.
@@ -59,7 +63,7 @@ PROFILES = {
 }
 # Connection and run settings the caller may send with a set; profile-controlled keys are set per step.
 PROFILE_KEYS = {"suite_id", "sample_size", "max_tokens", "repeats", "temperature", "top_p", "top_k", "send_seed", "models"}
-SET_KEYS = {"profile", "include_speed", "include_capabilities", "resume_set_id", "label"}
+SET_KEYS = {"profile", "include_speed", "include_capabilities", "resume_set_id", "resume_set_ids", "upgrade_unstarted", "label"}
 MAX_MODELS = 16
 
 
@@ -81,13 +85,15 @@ def plan(profile, reasoning_effort="none", include_speed=True, include_capabilit
     steps = []
     if include_speed:
         steps.append({"kind": "speed", "step": "speed", "sizes": list(SPEED_SIZES[profile]),
-                      "concurrency_levels": list(SPEED_CONCURRENCY), "max_tokens": 256, "repeats": SPEED_REPEATS[profile]})
+                      "concurrency_levels": list(SPEED_CONCURRENCY), "max_tokens": 256, "repeats": SPEED_REPEATS[profile],
+                      "warmup_target_tokens": 512})
     for suite_id, n_off, budget_off, n_on, budget_on, repeats_on in (PROFILES[profile]["suites"] if include_capabilities else ()):
         manifest = capabilities.suite_manifest(suite_id)
         total = len(manifest["tasks"])
         size = n_on if on else n_off
         steps.append({"kind": "capability", "step": suite_id, "suite_id": suite_id, "suite_name": manifest["name"], "sample_size": size,
-                      "questions": min(size, total) if size else total, "max_tokens": budget_on if on else budget_off,
+                      "questions": min(size, total) if size else total,
+                      "max_tokens": max(CAPABILITY_OUTPUT_MIN, budget_on if on else budget_off),
                       "repeats": repeats_on if on else 1})
     return steps
 
@@ -220,7 +226,7 @@ def _step_summary(step, run):
     out["status"] = run.get("status") or out.get("status")
     if step["kind"] == "capability":
         summary = run.get("summary") or {}
-        out["result"] = {key: summary.get(key) for key in ("accuracy", "scored", "planned", "errors", "truncated")}
+        out["result"] = {key: summary.get(key) for key in ("accuracy", "attempts", "scored", "planned", "errors", "truncated")}
     else:
         rows = run.get("results") or []
         ok = [row for row in rows if row.get("status") == "ok"]
@@ -344,15 +350,150 @@ def import_bundle(bundle, cap_runner):
     return {"evaluation_set": manifest["id"], "benchmark_runs": [run["id"] for run in speed], "capability_runs": imported}
 
 
+def _prompt_estimate(task, cfg):
+    messages = capabilities._messages(task, cfg)
+    text = task["prompt"] if messages is None else json.dumps(messages, ensure_ascii=False)
+    if task.get("tools"):
+        text += json.dumps(task["tools"], ensure_ascii=False)
+    wide = len(re.findall(r"[^\x00-\x7f]", text))
+    return math.ceil((len(text) - wide) / 3.2 + wide / 1.3)
+
+
+def _round_context(tokens):
+    return math.ceil(tokens / CAPABILITY_CONTEXT_INCREMENT) * CAPABILITY_CONTEXT_INCREMENT
+
+
+class GuidedCapabilityContext:
+    """Keep managed context allocations scoped to one model in a guided set."""
+
+    def __init__(self, base, cancelled):
+        self.base = base
+        self.cancelled = cancelled
+        self.model = base["model"]
+        self.cli = None
+        self.catalog = None
+        self.owned = None
+        self.placement = None
+
+    def close(self):
+        if self.owned:
+            if not self.cli.unload_confirmed(self.owned):
+                raise RuntimeError("LM Studio could not confirm unload of the guided capability model.")
+            self.owned = None
+
+    def _catalog(self, cfg):
+        if self.catalog is None:
+            try:
+                models = lmstudio.list_models() if self.cli else endpoints.list_models(dict(cfg), timeout=3)
+            except (OSError, ValueError):
+                models = []
+            self.catalog = next((model for model in models if model.get("id") == self.model), {})
+        return self.catalog
+
+    def prepare(self, cfg, tasks, setup):
+        supplied_base = cfg["endpoint_base_url"]
+        managed = (cfg["provider"] == "lmstudio" and endpoints.is_loopback(supplied_base)
+                   and supplied_base == endpoints.normalize_base(lmstudio.DEFAULT_BASE))
+        if managed and self.cli is None:
+            self.cli = lmstudio.LmsCli()
+        output = cfg["max_tokens"]
+        prompt = max(_prompt_estimate(task, cfg) for task in tasks)
+        target = _round_context(prompt + output + CAPABILITY_CONTEXT_HEADROOM)
+        catalog = self._catalog(cfg)
+        model_max = endpoints._positive_context(catalog.get("max_context_length"))
+        loaded = endpoints._positive_context(catalog.get("loaded_context_length"))
+        setup.update(estimated_prompt_tokens=prompt, output_tokens=output, target_context_tokens=target,
+                     model_max_context_tokens=model_max, context_source="unreported")
+        if not managed:
+            reported = endpoints._positive_context((cfg.get("reproducibility") or {}).get("context_tokens"))
+            limit = loaded or reported or model_max
+            source = ("endpoint_reported" if loaded else "user_reported" if reported else
+                      "advertised_model_limit" if model_max else "unreported")
+            setup.update(context_tokens=limit, context_source=source)
+            if limit and limit <= output:
+                raise ValueError("The endpoint reports %s context tokens. This suite plans for up to about %s prompt tokens plus %s output tokens. Increase the server context and resume the suite."
+                                 % (format(limit, ","), format(prompt, ","), format(output, ",")))
+            return
+        if model_max and model_max <= output:
+            raise ValueError("This model supports %s context tokens, which cannot fit prompts plus the %s-token output budget."
+                             % (format(model_max, ","), format(output, ",")))
+        self._load(cfg, setup, min(target, model_max) if model_max else target)
+
+    def _load(self, cfg, setup, target):
+        if self.cancelled():
+            raise lmstudio.Cancelled()
+        current = next((item for item in self.cli.ps() if item.get("modelKey") == self.model
+                        or item.get("identifier") == self.model), None)
+        current_size = endpoints._positive_context((current or {}).get("contextLength"))
+        if current_size == target:
+            cfg["model"] = current.get("identifier") or self.model
+            setup.update(context_tokens=current_size, context_source="lmstudio_loaded",
+                         requested_context_tokens=target, gpu_offload=self.placement if self.owned == cfg["model"] else None)
+            return
+        if current:
+            identifier = current.get("identifier") or self.model
+            if not self.cli.unload_confirmed(identifier):
+                raise RuntimeError("LM Studio could not unload the existing model to change its context.")
+            self.owned = None
+        offload = self.base.get("gpu_offload", runner.DEFAULT_CONFIG["gpu_offload"])
+        placements = [offload]
+        if self.base.get("fallback_on_failure", True):
+            placements += [value for value in runner.FALLBACK_LADDER if value != offload]
+        setup["requested_context_tokens"] = target
+        timeout = int(self.base.get("load_timeout_s", runner.DEFAULT_CONFIG["load_timeout_s"]))
+        for placement in placements:
+            if self.cancelled():
+                raise lmstudio.Cancelled()
+            ok, detail = self.cli.load(self.model, target, gpu=placement, parallel=1, timeout=timeout)
+            if ok:
+                self.owned = cfg["model"] = detail.get("identifier") or self.model
+                self.placement = placement
+                length = endpoints._positive_context(detail.get("context_length"))
+                setup.update(context_tokens=length, context_source="lmstudio_loaded" if length else "unreported", gpu_offload=placement)
+                if length is None or length < target:
+                    self.close()
+                    raise RuntimeError("LM Studio did not confirm the requested %s-token context (reported %s)."
+                                       % (format(target, ","), length or "unknown"))
+                return
+        raise RuntimeError("LM Studio could not load a %s-token context. %s" % (format(target, ","), detail.get("error", "")))
+
+    def expand(self, cfg, setup, error):
+        """Use tokenizer evidence from a rejected request to retry at a larger load."""
+        if self.cli is None:
+            return False
+        current = setup["context_tokens"]
+        match = re.search(r'"n_prompt_tokens"\s*:\s*(\d+)', str(error))
+        observed = getattr(error, "prompt_tokens", None) or (int(match[1]) if match else 0)
+        needed = observed + cfg["max_tokens"] + CAPABILITY_CONTEXT_HEADROOM if observed else 0
+        target = _round_context(max(needed, current * 1.25))
+        maximum = setup["model_max_context_tokens"]
+        if maximum:
+            target = min(target, maximum)
+        if target <= current:
+            return False
+        setup["previous_context_tokens"] = current
+        self._load(cfg, setup, target)
+        return True
+
+
 class EvaluationQueue:
     """Runs one set's steps in order on the helper's speed and capability runners."""
 
     def __init__(self, bench, cap_bench):
         self.bench, self.cap_bench = bench, cap_bench  # cap_bench: zero-argument callable returning the runner.
         self.thread, self.manifest, self.current = None, None, None
+        self.current_runner = None
         self.queue = []  # [(manifest, base)] in run order; one set per model.
         self.cancel_event = threading.Event()
         self.lock = threading.RLock()
+        self.control = threading.Condition(self.lock)
+        self.pause_requested = False
+        self.paused_at = None
+        self.pause_seconds = 0
+        self.started = self.ended = None
+        self.model_windows = {}
+        self.step_windows = {}
+        self.summaries = {}
 
     @property
     def running(self):
@@ -360,12 +501,96 @@ class EvaluationQueue:
 
     def status(self):
         with self.lock:
-            manifest = describe(self.manifest) if self.manifest else None
+            now = self._active_clock()
+            manifest = copy.deepcopy(self.manifest)
+            current = self._step_view(self.current) if self.current else None
+            if manifest:
+                for step, view in zip(self.manifest["steps"], manifest["steps"]):
+                    view.update(current if step is self.current else self.summaries.get(id(step), {}))
             ids = [item[0]["id"] for item in self.queue]
             position = ids.index(self.manifest["id"]) if self.manifest and self.manifest["id"] in ids else None
-            return {"running": self.running, "set_id": (self.manifest or {}).get("id"), "current_step": self.current,
+            return {"running": self.running, "set_id": (self.manifest or {}).get("id"), "current_step": current,
                     "evaluation_set": manifest, "cancelling": self.cancel_event.is_set() and self.running,
-                    "set_ids": ids, "position": position}
+                    "set_ids": ids, "position": position, "batch_id": ids[0] if ids else None,
+                    "pausing": self.pause_requested and self.paused_at is None, "paused": self.paused_at is not None,
+                    "progress": self._progress(now, current)}
+
+    def _active_clock(self):
+        end = self.ended if self.ended is not None else self.paused_at
+        return (time.monotonic() if end is None else end) - self.pause_seconds
+
+    def _step_view(self, step):
+        view = dict(step)
+        runner = self.current_runner
+        run = getattr(runner, "run", None)
+        if run and run.get("id") == step["run_id"]:
+            view.update(self._result_fields(step, run))
+            live = dict(runner.live)
+            view.update(done=live.get("done"), total=live.get("total"), phase=live.get("phase"))
+        return view
+
+    @staticmethod
+    def _result_fields(step, run):
+        return {"result": _step_summary(step, run)["result"]}
+
+    @staticmethod
+    def _units(step):
+        if step["kind"] == "capability":
+            return step.get("questions", 0) * step.get("repeats", 1)
+        return len(step.get("sizes", ())) * len(step.get("concurrency_levels", ())) * step.get("repeats", 1)
+
+    def _progress(self, now, current):
+        if self.started is None:
+            return None
+        models = []
+        rates = {}
+        for manifest, _ in self.queue:
+            units = []
+            for step in manifest["steps"]:
+                view = current if step is self.current else self.summaries.get(id(step), {})
+                total = view.get("total") or (view.get("result") or {}).get("planned") or self._units(step)
+                terminal = step["status"] in ("completed", "error", "cancelled", "interrupted")
+                attempted = view.get("done")
+                if attempted is None:
+                    result = view.get("result") or {}
+                    attempted = result.get("cases") or result.get("attempts") or (total if step["status"] == "completed" else 0)
+                done = min(total, max(0, attempted))
+                kind = step["kind"]
+                key = step.get("suite_id", kind)
+                window = self.step_windows.get(id(step))
+                if window and done >= (1 if kind == "speed" else min(3, total)) and done:
+                    begin, end = window
+                    duration = max(0, (now if end is None else end) - begin)
+                    if duration > 0:
+                        for bucket in (key, kind) if key != kind else (key,):
+                            elapsed, count = rates.get(bucket, (0, 0))
+                            rates[bucket] = elapsed + duration, count + done
+                units.append((key, kind, total, total if terminal and step["status"] != "cancelled" else done))
+            models.append((manifest, units))
+
+        def totals(units):
+            remaining_s = 0
+            for key, kind, total, done in units:
+                if total <= done:
+                    continue
+                rate = rates.get(key) or rates.get(kind)
+                if not rate:
+                    remaining_s = None
+                    break
+                remaining_s += (total - done) * rate[0] / rate[1]
+            return {"done": sum(unit[3] for unit in units), "total": sum(unit[2] for unit in units),
+                    "remaining_s": remaining_s if self.running and not self.cancel_event.is_set() else None}
+
+        batch = totals([unit for _, units in models for unit in units])
+        batch["elapsed_s"] = max(0, now - self.started)
+        model = {}
+        for manifest, units in models:
+            if manifest is self.manifest:
+                model = totals(units)
+                begin, end = self.model_windows.get(manifest["id"], (now, None))
+                model["elapsed_s"] = max(0, (now if end is None else end) - begin)
+                break
+        return {"batch": batch, "model": model}
 
     def active_ids(self):
         with self.lock:
@@ -384,6 +609,13 @@ class EvaluationQueue:
                 raise ValueError("Resume this evaluation set with the same model.")
             effort = manifest.get("reasoning_effort", effort)
             base["endpoint_reasoning_effort"] = effort
+            if body.get("upgrade_unstarted") and all(not step.get("run_id") and step.get("status") == "pending"
+                                                     for step in manifest["steps"]):
+                kinds = {step["kind"] for step in manifest["steps"]}
+                steps = plan(manifest["profile"], effort, "speed" in kinds, "capability" in kinds)
+                manifest.update(profile_version=PROFILE_VERSION,
+                                steps=[dict(step, status="pending", run_id=None) for step in steps])
+            manifest.pop("finished_at", None)
         else:
             steps = plan(body.get("profile"), effort, body.get("include_speed", True), body.get("include_capabilities", True))
             set_id = "set-%s-%s" % (datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S"), uuid.uuid4().hex[:8])
@@ -411,20 +643,82 @@ class EvaluationQueue:
             raise ValueError("Select a model.")
         if len(set(models)) != len(models): raise ValueError("Each model can be listed once.")
         if len(models) > MAX_MODELS: raise ValueError("Select at most %d models." % MAX_MODELS)
-        if body.get("resume_set_id") and len(models) != 1: raise ValueError("Resume one evaluation set at a time.")
-        queue = [self._prepare(body, model) for model in models]  # Everything is checked before any set is saved.
+        resume_id, resume_ids = body.get("resume_set_id"), body.get("resume_set_ids")
+        if resume_id and resume_ids is not None:
+            raise ValueError("Choose either one set ID or a list of set IDs.")
+        if resume_id and len(models) != 1:
+            raise ValueError("Provide the model belonging to this evaluation set.")
+        if resume_ids is None:
+            resume_ids = [resume_id] * len(models)
+        elif (not isinstance(resume_ids, list) or len(resume_ids) != len(models)
+              or any(not isinstance(item, str) or not SET_ID.fullmatch(item) for item in resume_ids)
+              or len(set(resume_ids)) != len(resume_ids)):
+            raise ValueError("Provide one distinct set ID per model, in the same order.")
+        upgrade = body.get("upgrade_unstarted", False)
+        if type(upgrade) is not bool or (upgrade and not all(resume_ids)):
+            raise ValueError("upgrade_unstarted is a boolean option for resuming saved sets.")
+        # Everything is checked before any set is saved.
+        queue = [self._prepare(dict(body, resume_set_id=set_id), model) for model, set_id in zip(models, resume_ids)]
         for manifest, _ in queue: save_manifest(manifest)
         with self.lock:
             self.queue, self.manifest, self.current = queue, queue[0][0], None
-        self.cancel_event.clear()
-        self.thread = threading.Thread(target=self._run_queue, daemon=True)
-        self.thread.start()
+            self.pause_requested = False
+            self.paused_at = self.ended = None
+            self.pause_seconds = 0
+            self.started = time.monotonic()
+            self.model_windows = {}
+            self.step_windows = {}
+            self.summaries = {id(step): self._result_fields(step, run) for manifest, _ in queue
+                              for step in manifest["steps"] if step["status"] == "completed"
+                              and (run := _load_result(step))}
+            self.cancel_event.clear()
+            self.thread = threading.Thread(target=self._run_queue, daemon=True)
+            self.thread.start()
         return queue[0][0]["id"]
 
-    def cancel(self):
-        self.cancel_event.set()
-        if self.current and self.current.get("kind") == "speed": self.bench.cancel()
-        elif self.current: self.cap_bench().cancel()
+    def _matches(self, batch_id):
+        return self.running and bool(self.queue) and batch_id == self.queue[0][0]["id"]
+
+    def pause(self, batch_id):
+        with self.control:
+            if not self._matches(batch_id) or self.cancel_event.is_set():
+                return False
+            self.pause_requested = True
+            return True
+
+    def resume(self, batch_id):
+        with self.control:
+            if not self._matches(batch_id) or self.cancel_event.is_set() or not self.pause_requested:
+                return False
+            self.pause_requested = False
+            if self.paused_at is not None:
+                self.pause_seconds += time.monotonic() - self.paused_at
+                self.paused_at = None
+            self.control.notify_all()
+            return True
+
+    def cancel(self, batch_id=None):
+        with self.control:
+            if batch_id is not None and not self._matches(batch_id):
+                return False
+            self.cancel_event.set()
+            self.pause_requested = False
+            if self.paused_at is not None:
+                self.pause_seconds += time.monotonic() - self.paused_at
+                self.paused_at = None
+            if self.current and self.current.get("run_id"):
+                self.current_runner.cancel()
+            self.control.notify_all()
+            return True
+
+    def _checkpoint(self, save=None):
+        with self.control:
+            if self.pause_requested:
+                if save:
+                    save()
+                self.paused_at = time.monotonic()
+                self.control.wait_for(lambda: not self.pause_requested)
+            return not self.cancel_event.is_set()
 
     @staticmethod
     def _capability_config(base, step, manifest):
@@ -439,51 +733,94 @@ class EvaluationQueue:
         keep = {key: value for key, value in base.items() if key not in ("model", "label")}
         return dict(keep, models=[base["model"]], sizes=step["sizes"], concurrency_levels=step["concurrency_levels"],
                     max_tokens=step["max_tokens"], repeats=step["repeats"], temperature=0, warmup=True,
+                    warmup_target_tokens=step.get("warmup_target_tokens") if manifest["profile_version"] >= 3 else None,
                     label=" · ".join(filter(None, [manifest.get("label"), manifest["profile"], "speed"])))
 
     def _wait(self, runner):
+        if self.cancel_event.is_set() and runner.running:
+            runner.cancel()
         time.sleep(0.05)
-        while runner.running: time.sleep(0.5)
+        while runner.running: time.sleep(0.1)
 
     def _run_queue(self):
-        for manifest, base in list(self.queue):
-            try:
-                if self.cancel_event.is_set():
-                    manifest.update(status="cancelled", finished_at=_now()); save_manifest(manifest); continue
-                with self.lock: self.manifest = manifest
-                self._run(manifest, base)
-            except OSError:  # A manifest that cannot be saved ends that set, not the models queued after it.
-                continue
+        try:
+            for manifest, base in self.queue:
+                try:
+                    self._checkpoint()
+                    if self.cancel_event.is_set():
+                        manifest.update(status="cancelled", finished_at=_now())
+                        save_manifest(manifest)
+                        continue
+                    with self.lock:
+                        self.manifest = manifest
+                        self.model_windows[manifest["id"]] = (self._active_clock(), None)
+                    self._run(manifest, base)
+                except OSError:  # A manifest that cannot be saved ends that set, not the queued models.
+                    continue
+                finally:
+                    with self.lock:
+                        if manifest["id"] in self.model_windows:
+                            start, _ = self.model_windows[manifest["id"]]
+                            self.model_windows[manifest["id"]] = (start, self._active_clock())
+        finally:
+            with self.lock:
+                self.ended = time.monotonic()
+                self.pause_requested = False
 
     def _run(self, manifest, base):
+        context = GuidedCapabilityContext(base, self.cancel_event.is_set)
         manifest["status"] = "running"
         save_manifest(manifest)
         try:
             for step in manifest["steps"]:
+                self._checkpoint()
                 if self.cancel_event.is_set(): break
                 if step.get("status") == "completed": continue
-                with self.lock: self.current = step
-                step["status"] = "running"
+                with self.lock:
+                    self.current = step
+                    self.step_windows[id(step)] = (self._active_clock(), None)
+                    step.update(status="running", run_id=None)
                 save_manifest(manifest)
                 try:
-                    if step["kind"] == "speed":
-                        step["run_id"] = self.bench.start(self._speed_config(base, step, manifest), evaluation_set=_tag(manifest, "speed"))
+                    speed = step["kind"] == "speed"
+                    runner = self.bench if speed else self.cap_bench()
+                    config = self._speed_config(base, step, manifest) if speed else self._capability_config(base, step, manifest)
+                    controls = {"evaluation_set": _tag(manifest, step["step"]), "checkpoint": self._checkpoint}
+                    if not speed:
+                        controls["context"] = context
+                    run_id = runner.start(config, **controls)
+                    with self.lock:
+                        self.current_runner = runner
+                        step["run_id"] = run_id
+                    try:
                         save_manifest(manifest)
-                        self._wait(self.bench)
-                        run = store.load(step["run_id"]) or {}
-                    else:
-                        runner = self.cap_bench()
-                        step["run_id"] = runner.start(self._capability_config(base, step, manifest), evaluation_set=_tag(manifest, step["step"]))
-                        save_manifest(manifest)
+                    finally:
                         self._wait(runner)
-                        run = runner.load(step["run_id"]) or {}
-                    step["status"] = run.get("status") or "error"
+                    run = _load_result(step) or {}
+                    with self.lock:
+                        self.summaries[id(step)] = self._result_fields(step, run)
+                        step["status"] = run.get("status") or "error"
+                        if run.get("diagnostic"):
+                            step["diagnostic"] = public_projection(run["diagnostic"])[:500]
+                        else:
+                            step.pop("diagnostic", None)
                 except Exception as exc:  # One failed step does not stop the remaining suites.
-                    step.update(status="error", diagnostic=public_projection(str(exc))[:300])
+                    with self.lock:
+                        step.update(status="error", diagnostic=public_projection(str(exc))[:300])
+                finally:
+                    with self.lock:
+                        start, _ = self.step_windows[id(step)]
+                        self.step_windows[id(step)] = (start, self._active_clock())
+                        self.current = self.current_runner = None
                 save_manifest(manifest)
             done = all(step.get("status") == "completed" for step in manifest["steps"])
             manifest["status"] = "completed" if done else "cancelled" if self.cancel_event.is_set() else "partial"
         finally:
+            try:
+                context.close()
+            except RuntimeError as exc:
+                manifest.update(status="partial", diagnostic=str(exc))
+                self.cancel_event.set()
             manifest["finished_at"] = _now()
             with self.lock: self.current = None
             save_manifest(manifest)

@@ -118,26 +118,28 @@ To evaluate a setup (one model on one engine and machine, with fixed settings), 
 | Measured repeats per case | 1 | 2 |
 | Measured tests per model | 8 | 28 |
 
-Both profiles warm up before measurement and allow up to 256 output tokens per query. A concurrent test measures a batch of two queries. These speed settings use profile version 2; resumed sets retain the workload and version saved in their manifest. Capability-suite repeats follow the separate table below.
+Both profiles allow up to 256 output tokens per measured speed query. Profiles starting with version 3 send an untimed 512-token-target warm-up at each query count before the first measured 512-token case. Each warm-up query uses a fresh prompt nonce and an eight-token output cap. Other cases keep the short warm-up after a new load. Resumed sets keep the workload and version saved in their manifest. See [speed measurements](measurements.md) for TTFT and prefill definitions.
 
-The profile sets question counts, budgets and sampling. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed, with larger budgets.
+Profile version 4 allows at least 16,384 generation tokens per capability answer, including reasoning when requested. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed.
 
 | Suite | Quick, reasoning off | Quick, reasoning on | Full | Budget off / on |
 | --- | ---: | ---: | ---: | ---: |
-| IFEval | 200 | 200 | 541 | 4,096 / 16,384 |
+| IFEval | 200 | 200 | 541 | 16,384 / 16,384 |
 | MMLU-Pro balanced | 400 | 200 | 1,400 | 16,384 / 32,768 |
 | LongBench v2 (≤64k) | 191 (all) | 100 | 191 | 16,384 / 32,768 |
 | AIME 2025–2026 | 60 (all) | 60 | 60 (×2 with reasoning) | 16,384 / 40,960 |
-| BFCL v4 AST | 300 | 300 | 600 | 2,048 / 16,384 |
+| BFCL v4 AST | 300 | 300 | 600 | 16,384 / 16,384 |
 | SuperGPQA hard | 200 | 100 | 200 | 16,384 / 32,768 |
 
 Subsets come from the seeded ranking, so every model answers the same questions, and a smaller subset is contained in a larger one: reasoning-on questions are a subset of reasoning-off questions, and quick questions are a subset of full ones. A full result can therefore be re-scored on the quick questions. Checked against seven full local runs, the quick subsets kept every model's rank on MMLU-Pro, AIME, BFCL and SuperGPQA. IFEval moved by 2 points on average (at most 5), so IFEval separates groups of models, not models within a few points. LongBench at 100 questions reordered models, so it runs in full when reasoning is off. A quick evaluation separates model tiers; use the full profile to rank models within about 3–5 points.
 
 BFCL measures single-turn function calling. It does not measure multi-step agentic work.
 
-Each result file carries an `evaluation_set` tag (set ID, profile and version, step, label). A manifest in `results/evaluations/<set-id>.json` lists the steps and their result IDs. The set and its scores appear under **Share → Evaluation sets**. A failed step does not stop the following suites. **Stop** cancels the current step and skips the remaining ones. **Resume** runs the unfinished steps after reconnecting the same endpoint; connection details are never saved. Results run separately can be linked afterwards: select them in Results and Capabilities, then choose **Group selected results into a set**.
+The guided panel on **System** shows elapsed time and estimated time left for the current model and the whole batch. Estimates appear once the helper has enough observed pace for the remaining work. Later suites and models can take more or less time. **Pause** finishes the current speed test or capability answer and holds the queue. Elapsed time freezes when the pause takes effect. Select **Resume** in System to continue from that point while the same helper is running. During a pause, the batch keeps its place and reserves the bench.
 
-Load the model with the intended context before starting. Capability suites never load or unload models. A managed LM Studio speed sweep loads the model for each prompt size, so check the loaded context before the capability steps.
+Each result file carries an `evaluation_set` tag (set ID, profile and version, step, label). A manifest in `results/evaluations/<set-id>.json` lists the steps and their result IDs. The set and its scores appear under **Share → Evaluation sets**. A failed step does not stop the following suites. **Stop** cancels the current step and skips the remaining work. After stopping or restarting the helper, reopen each set in Share, reconnect the same endpoint, and resume its unfinished steps. An unfinished suite begins again. Results run separately can be linked afterwards by selecting them in Results and Capabilities and choosing **Group selected results into a set**.
+
+For guided runs with **LM Studio on this computer**, Wattever plans each capability suite's context from its longest selected prompt, the full output budget and template headroom. It verifies the loaded window before sending questions. If tokenization needs more room, it can grow the window and retry the current question within the model's reported limits. The saved result includes this context setup. When a model or server cannot fit the workload, the affected suite shows a context or load error and the remaining suites continue. For an OpenAI-compatible endpoint, set the context in the server. Wattever checks reported limits when available and displays context errors returned by the engine.
 
 ## Explore a result
 
