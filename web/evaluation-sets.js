@@ -79,5 +79,5 @@
   });
   document.querySelector('[data-panel="share"]')?.addEventListener('click',refresh);
   root.WatteverEvaluationSets={refresh, render};
-  refresh();
+  if (document.querySelector('#panel-share')?.classList.contains('active')) refresh();  // otherwise when Share opens
 })(window);

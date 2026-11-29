@@ -90,7 +90,17 @@ def plan(profile, reasoning_effort="none", include_speed=True, include_capabilit
     return steps
 
 
+_PROFILES_CACHE = {}
+
+
 def describe_profiles():
+    """Profiles with their resolved plans. Plans depend only on the bundled suites, so they are computed once."""
+    key = (id(PROFILES), PROFILE_VERSION)
+    if key not in _PROFILES_CACHE: _PROFILES_CACHE.clear(); _PROFILES_CACHE[key] = _describe_profiles()
+    return copy.deepcopy(_PROFILES_CACHE[key])
+
+
+def _describe_profiles():
     out = {}
     for name, profile in PROFILES.items():
         out[name] = {"title": profile["title"], "description": profile["description"], "version": PROFILE_VERSION,

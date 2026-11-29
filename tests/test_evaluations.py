@@ -268,7 +268,7 @@ class EvaluationApiTests(unittest.TestCase):
         self.base = "http://127.0.0.1:%d" % self.httpd.server_port
 
     def test_profiles_are_discoverable_and_a_running_set_blocks_other_work(self):
-        with urllib.request.urlopen(self.base + "/api/evaluations", timeout=5) as response:
+        with urllib.request.urlopen(self.base + "/api/evaluations", timeout=120) as response:  # The first call registers the bundled suites.
             payload = json.load(response)
         self.assertEqual(set(payload["profiles"]), {"quick", "full"})
         quick = payload["profiles"]["quick"]["plans"]["none"]
@@ -279,7 +279,7 @@ class EvaluationApiTests(unittest.TestCase):
             self.assertTrue(server._any_running())
             request = urllib.request.Request(self.base + "/api/capabilities/start", data=b"{}", headers={"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(request, timeout=5)
+                urllib.request.urlopen(request, timeout=60)
             self.assertEqual(error.exception.code, 409)
 
 

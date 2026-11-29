@@ -146,7 +146,7 @@
     anchor.href=url; anchor.download=name; anchor.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function poll() {
-    if (state.busy) { state.pollAgain=true; return; } state.busy=true; state.pollAgain=false;
+    if (state.busy) return; state.busy=true;
     try {
       const status=await request('/status'), live=status.live || {};
       let set=null;try{set=ui.browserMode()?null:await ui.api('/api/evaluations/status');}catch(error){set=null;}
@@ -179,7 +179,7 @@
         if(status.run_id && following){state.selected=new Set([status.run_id]);await detail(status.run_id);await compare();}
       }
     } catch(error) { message('Status unavailable: '+error.message,true); }
-    finally {state.busy=false; if(state.pollAgain){state.pollAgain=false; poll();}}  // A poll asked for while one ran sees the newer state.
+    finally {state.busy=false;}
   }
   async function start() {
     try {
