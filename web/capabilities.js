@@ -228,7 +228,7 @@
       const next=hadSuites && available(selectedSuite) ? selectedSuite : preferredSuites.find(available) || suiteId(state.suites.find(suite=>suite.source?.kind==='bundled_dataset') || {}) || suiteId(state.suites[0] || {});
       if(next) $('#cap-suite').value=next;
       suiteInfo();
-      if (!ui.browserMode()) await loadProfiles(); else profileInfo();
+      if (!ui.browserMode()) loadProfiles(); else profileInfo();  // Quick/Full plans arrive in the background; suites need not wait.
       await refresh(); if (!ui.browserMode()) await poll();
     } catch(error) {message(error.message,true);}
   }
