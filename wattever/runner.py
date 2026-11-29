@@ -444,9 +444,9 @@ class BenchRunner:
         }
 
     # -- lifecycle ---------------------------------------------------------
-    def start(self, config):
+    def start(self, config, evaluation_set=None):
         with self._start_lock:
-            return self._start(config)
+            return self._start(config, evaluation_set=evaluation_set)
 
     def resume(self, run_id):
         """Continue missing cases in a new self-contained file; preserve the source."""
@@ -514,7 +514,7 @@ class BenchRunner:
                                rerun_existing=selection.get("rerun_existing", False))
 
     def _start(self, config, resume_source=None, extend_in_place=False, retry_failed=False,
-               rerun_existing=False):
+               rerun_existing=False, evaluation_set=None):
         if self.running:
             raise RuntimeError("A benchmark is already running.")
         cfg = dict(DEFAULT_CONFIG)
@@ -708,6 +708,9 @@ class BenchRunner:
         if run.get("engine_groups"):
             group = next(g for g in run["engine_groups"] if g["id"] == cfg.get("engine_group_id"))
             run["sessions"][-1].update(engine_group_id=group["id"], source_run_id=run["id"])
+        if evaluation_set is not None and resume_source is None:
+            from .evaluations import validate_tag
+            run["evaluation_set"] = validate_tag(evaluation_set)  # Links this speed run to the setup's capability suites.
         store.save(run)
         store.save_config(endpoints.public_config(cfg))
 

@@ -196,6 +196,19 @@
       (p.sampling.top_p===null || finite(p.sampling.top_p) && p.sampling.top_p>0 && p.sampling.top_p<=1) && integer(p.sampling.seed) &&
       Number.isInteger(p.max_tokens) && p.max_tokens>0;
   }
+  function mcnemarExact(b,c) {
+    // Two-sided exact McNemar test: binomial(n=b+c, 0.5) tail on the smaller discordant count.
+    const n=b+c;
+    if (!Number.isInteger(b) || !Number.isInteger(c) || b<0 || c<0) return null;
+    if (n===0) return 1;
+    let logC=0, tail=0;
+    const k=Math.min(b,c), logHalf=n*Math.log(0.5);
+    for (let i=0;i<=k;i++) {
+      if (i>0) logC+=Math.log(n-i+1)-Math.log(i);
+      tail+=Math.exp(logC+logHalf);
+    }
+    return Math.min(1,2*tail);
+  }
   function compareRuns(a,b) {
     const reasons = [], pa=a?.protocol || {}, pb=b?.protocol || {};
     if (typeof a?.evaluation_key!=='string' || !a.evaluation_key || typeof b?.evaluation_key!=='string' || !b.evaluation_key) reasons.push('Evaluation fingerprint is missing.');
@@ -207,30 +220,41 @@
     if (stable(pa.selected_item_ids)!==stable(pb.selected_item_ids)) reasons.push('Selected item IDs differ.');
     const policy = p => Object.fromEntries(Object.entries(p).filter(([key]) => key!=='repeats'));
     if (stable(policy(pa))!==stable(policy(pb))) reasons.push('Sampling, output budget or evaluation policy differs.');
+    const warnings=[], ra=(run)=>run?.summary?.reasoning_observed, coverage=(run)=>run?.summary?.attempt_success_rate;
+    const reasoned=(run)=>{const r=ra(run); return r && r.completed ? (r.with_reasoning_tokens+(r.completion_tokens_exceed_visible_text||0))/r.completed>0.01 : null;};
+    if (reasoned(a)!==null && reasoned(b)!==null && reasoned(a)!==reasoned(b)) warnings.push('Only one run shows reasoning tokens: the engines did not honour the same reasoning setting.');
+    if (finite(coverage(a)) && finite(coverage(b)) && Math.abs(coverage(a)-coverage(b))>0.01) warnings.push('Coverage differs by more than 1 point; compare penalized accuracy, where failed requests count as incorrect.');
     const eligible = reasons.length===0, ar=rows(a), br=rows(b);
     const key = row => JSON.stringify([row.item_id,row.repeat]);
     const am=new Map(ar.map(row => [key(row),row])), bm=new Map(br.map(row => [key(row),row]));
-    const paired={both_correct:0,only_a:0,only_b:0,both_incorrect:0,one_unscored:0,both_unscored:0,unmatched:0,overlap:0,both_scored:0};
+    const paired={both_correct:0,only_a:0,only_b:0,both_incorrect:0,one_unscored:0,both_unscored:0,unmatched:0,overlap:0,both_scored:0,first_repeat_only_a:0,first_repeat_only_b:0};
     [...new Set([...am.keys(),...bm.keys()])].forEach(id => {
       const ra=am.get(id), rb=bm.get(id);
       if (!ra || !rb) {paired.unmatched++;return;}
       paired.overlap++;
       const ca=correct(ra), cb=correct(rb);
       if (ca===null && cb===null) paired.both_unscored++;
-      else if (ca===null || cb===null) paired.one_unscored++;
+      else if (ca===null || cb===null) {
+        paired.one_unscored++;
+        // Coverage-penalized view: a request that failed on one side counts as incorrect there.
+        if (ra.repeat===0 && cb===null && ca) paired.first_repeat_only_a++;
+        if (ra.repeat===0 && ca===null && cb) paired.first_repeat_only_b++;
+      }
       else {
         paired.both_scored++;
         if (ca && cb) paired.both_correct++;
-        else if (ca) paired.only_a++;
-        else if (cb) paired.only_b++;
+        else if (ca) {paired.only_a++; if (ra.repeat===0) paired.first_repeat_only_a++;}
+        else if (cb) {paired.only_b++; if (ra.repeat===0) paired.first_repeat_only_b++;}
         else paired.both_incorrect++;
       }
     });
     const sa=summary(a), sb=summary(b);
-    return {eligible,reasons,difference_pp:eligible && finite(sa.accuracy) && finite(sb.accuracy) ? 100*(sa.accuracy-sb.accuracy) : null,
+    return {eligible,reasons,warnings,difference_pp:eligible && finite(sa.accuracy) && finite(sb.accuracy) ? 100*(sa.accuracy-sb.accuracy) : null,
       difference_direction:'A minus B',difference_scope:'Observed scored-answer accuracy; denominators may differ. Inspect coverage and paired observations.',
       paired,paired_difference_pp:eligible && paired.both_scored ? 100*(paired.only_a-paired.only_b)/paired.both_scored : null,
+      mcnemar_exact_p:eligible && paired.both_scored ? mcnemarExact(paired.first_repeat_only_a,paired.first_repeat_only_b) : null,
+      mcnemar_scope:'Exact two-sided McNemar test on first-repeat discordant pairs (items answered correctly by only one run); a failed request counts as incorrect, so lower coverage cannot look better; repeats are excluded because they are not independent.',
       descriptive_only:!eligible,scope:eligible ? 'Matching declared evaluation policy; repeated observations are not independent items.' : 'Overlapping observations are descriptive only; these policies do not establish a fair paired comparison.'};
   }
-  return {OUTCOMES:OUTCOMES.slice(),classifyOutcome,rows,filterRows,summary,matrix,hotspots,compareRuns};
+  return {OUTCOMES:OUTCOMES.slice(),classifyOutcome,rows,filterRows,summary,matrix,hotspots,compareRuns,mcnemarExact};
 });

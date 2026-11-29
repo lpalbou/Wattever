@@ -15,14 +15,30 @@ import re
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 
-from . import __version__, endpoints, identity, lmstudio
+from . import __version__, bfcl_ast, endpoints, identity, ifeval, lmstudio
 from .privacy import LOCAL_DETAIL, network_detail, private_key, public_projection, public_source
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS_DIR = os.path.join(ROOT, "results", "capabilities")
 SCORING_VERSION = "wattever-rule-scorers-v1"
+# v2 scores only the visible final answer after removing leaked reasoning, parses
+# answers robustly (Markdown, case, \boxed{}), and adds IFEval and long-context
+# key-set scorers. v1 suites and saved v1 results are scored exactly as before.
+SCORING_VERSION_V2 = "wattever-rule-scorers-v2"
+SCORING_VERSIONS = (SCORING_VERSION, SCORING_VERSION_V2)
+V1_KINDS = ("exact_text", "json_exact", "numeric_final", "multiple_choice")
+V2_KINDS = V1_KINDS + ("ifeval", "key_set", "bfcl_ast")
+BFCL_CATEGORIES = ("simple_python", "multiple", "parallel", "parallel_multiple", "irrelevance", "live_simple", "live_multiple",
+                   "live_parallel", "live_parallel_multiple", "live_irrelevance", "live_relevance")
+SAMPLING_EXTRAS = {"top_k": (int, 1, 1000), "min_p": (float, 0.0, 1.0),
+                   "presence_penalty": (float, -2.0, 2.0), "repetition_penalty": (float, 0.5, 2.0),
+                   # Engine-enforced reasoning cap (oMLX and others); 0 forces a direct answer for models without a real "off" switch.
+                   "thinking_budget": (int, 0, 1000000)}
+MAX_PROMPT_CHARS = 1000000
+MAX_SUITE_PROMPT_CHARS = 32000000
 PROTOCOL_VERSION = "wattever-capability-v1"
 COMPLETION_POLICY = "finished-stream-visible-answer-v2"
 TERMINAL_FINISH_REASONS = ("stop","length","tool_calls","content_filter","function_call")
@@ -30,7 +46,8 @@ SELECTION_ALGORITHM = "sha256-ranked-items-v1"
 MAX_SUITE_TASKS = 20000
 DEFAULT_CONFIG = {"provider":"openai", "suite_id":"wattever-core-v1", "sample_size":24,
                   "repeats":1, "max_tokens":32768, "timeout_s":0, "seed":0,
-                  "temperature":0.0, "top_p":None, "send_seed":False, "token_limit_field":"max_tokens", "endpoint_reasoning_effort":"none",
+                  "temperature":0.0, "top_p":None, "top_k":None, "min_p":None, "presence_penalty":None,
+                  "repetition_penalty":None, "thinking_budget":None, "assistant_prefill":None, "send_seed":False, "token_limit_field":"max_tokens", "endpoint_reasoning_effort":"none",
                   "endpoint_inference_local":False, "endpoint_label":"", "endpoint_id":""}
 
 
@@ -91,9 +108,175 @@ def _typed_equal(a, b):
     return a == b
 
 
-def score_response(task, response, finish_reason=None):
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+# A choice letter must stand alone: followed by a closing mark, punctuation or end of line, never by
+# more letters ("I believe", "a reduction"). Every pattern records its position; the last answer wins.
+_FOLLOW = r"(?![A-Za-z0-9])(?=[ \t]*(?:[)\]>}*_\"'”’.,;:!$]|$))"
+_OPEN = r"(?:[*_\"'“‘(\[<{$ \t]|\\[(]|\\(?:text|textbf|mathbf|mathrm|boxed)\{)*"
+# After an explicit "Answer:" label the letter may also be followed by an option echo: "B (2060)", "B — 2060", "B\)".
+_LETTER_ANY = _OPEN + r"([A-Za-z])" + r"(?![A-Za-z0-9])(?=[ \t]*(?:[)\]>}*_\"'”’.,;:!$(\-—–]|\\\)|$))"
+_LETTER_UP = _OPEN + r"([A-Z])" + _FOLLOW       # in prose, capitals only ("the answer is a ..." is an article)
+_MC_PATTERNS = (
+    re.compile(r"(?im)(?:^|(?<=[\s*_>#]))(?:final\s+|correct\s+)?answer(?:\s+is)?[*_ \t]*[:：][*_ \t]*(?:\n[ \t]*)?(?:option\s+|choice\s+)?" + _LETTER_ANY),
+    re.compile(r"(?m)\b(?:[Tt]he\s+)?(?:(?i:correct|best|final|right)\s+)?(?i:answer|option|choice)\s+(?i:is)\s*:?\s*(?:(?i:option|choice)\s+)?" + _LETTER_UP),
+    re.compile(r"\b(?i:option|choice)\s+" + _LETTER_UP),
+    re.compile(r"(?m)^[ \t*_>#]*[(\[]?([A-Z])[).\]:][ \t]+\S.{0,300}$"),  # "B. Paris" / "(B) Paris" as the whole answer line
+    re.compile(r"(?i)^[^A-Za-z0-9]*[(\[<]?([A-Z])[)\]>]?[^A-Za-z0-9]*$"),  # bare letter
+)
+# Hedges after the chosen letter: "B, C", "(B) or (C)", "B; C", "B/C", "B, but it could be C".
+_MC_AMBIGUOUS = re.compile(r"^[)\]>}*_\"'”’ \t]*(?:(?:,|;|/|&|\b(?i:or|and)\b)[ \t]*(?:(?i:option|choice)\s+)?[(\[<\"']?[A-Z](?![A-Za-z])"
+                           r"|[,;]?\s*\b(?i:but|or maybe|maybe|perhaps|possibly)\b[^\n]{0,40}?\b[A-Z](?![A-Za-z]))")
+_HASH_LINE = re.compile(r"(?m)^[ \t>*_]*####[ \t]*(.+?)\s*$")
+_ANSWER_NUMBER = re.compile(r"(?is)\banswer\b(?:\s+is)?[^0-9\-−\n]{0,20}\n?[^0-9\-−]{0,20}?([-−]?\$?\d[\d,]*(?:\.\d+)?)")
+_DIGITS7 = re.compile(r"(?<!\d)\d{7}(?!\d)")
+
+
+def visible_final_answer(response):
+    """Text after any leaked reasoning; (text, leak) where leak names what was removed."""
+    text, leak = response, None
+    text = text.replace("◁think▷", "<think>").replace("◁/think▷", "</think>")
+    ends = list(re.finditer(r"</think\s*>", text, re.I))
+    if ends:
+        text, leak = text[ends[-1].end():], "think_tag"
+    elif re.search(r"<think\s*>", text, re.I):
+        text, leak = "", "unterminated_think"
+    marker = "<|channel|>final<|message|>"
+    if marker in text:
+        text, leak = text.rsplit(marker, 1)[1], "harmony_channel"
+    elif "<|channel|>analysis" in text:
+        text, leak = "", "unterminated_analysis"  # No final channel: never grade the analysis text.
+    elif re.match(r"\s*analysis\b", text) and "assistantfinal" in text:
+        text, leak = text.rsplit("assistantfinal", 1)[1], "harmony_stripped"  # Engine removed gpt-oss special tokens.
+    for token in ("<|end|>", "<|return|>"):
+        text = text.replace(token, "")
+    return text, leak
+
+
+def _normal(text):
+    return unicodedata.normalize("NFKC", text).translate(_ZERO_WIDTH)
+
+
+def _last_boxed(text):
+    start = text.rfind("\\boxed{")
+    if start < 0: return None
+    depth, i = 0, start + len("\\boxed")
+    for j in range(i, len(text)):
+        if text[j] == "{": depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0: return text[i+1:j]
+    return None  # Unbalanced: treat as missing rather than guess.
+
+
+def _number(candidate):
+    value = candidate.replace("\u2212", "-")
+    value = re.sub(r"\\(?:textbf|mathbf|bf|boldsymbol|displaystyle)\{([^{}]*)\}", r"\1", value)
+    if "=" in value: value = value.rsplit("=", 1)[1]  # \boxed{m+n=204}
+    value = re.sub(r"\\text\{\s*([-+]?[\d.,]+)\s*\}", r"\1", value)
+    value = re.sub(r"\\(?:text|mathrm|mbox)\{[^{}]*\}", "", value)  # Units such as \text{ dollars}.
+    for token in ("{,}", "\\$", "\\%", "$", "%", "**", "\\!", "\\,", " "):
+        value = value.replace(token, "")
+    value = value.lstrip(":\uff1a*_").rstrip(".")
+    if not re.fullmatch(r"[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|[-+]?\.\d+", value):
+        raise ValueError("missing final numeric answer")
+    return decimal.Decimal(value.replace(",", ""))
+
+
+def _score_v2(scorer, response):
+    """Return (correct, reason, normalized, extra) for a v2 scorer on visible text."""
+    kind, expected = scorer["kind"], scorer["expected"]
+    if kind == "ifeval":
+        result = ifeval.evaluate(scorer["instructions"], response)
+        extra = {"ifeval": {"strict": result["strict"], "loose": result["loose"], "prompt_loose": result["prompt_loose"],
+                            "instruction_ids": [item["id"] for item in scorer["instructions"]]}}
+        return result["prompt_strict"], "all_instructions_followed" if result["prompt_strict"] else "instruction_not_followed", \
+            {"strict": result["strict"]}, extra
+    text = _normal(response).strip()
+    if kind == "multiple_choice":
+        found = []
+        for pattern in _MC_PATTERNS:
+            for match in pattern.finditer(text):
+                found.append((match.start(1), match.group(1).upper(), text[match.end(1):match.end(1) + 60]))
+        letter = None
+        if found:
+            _, letter, rest = max(found)
+            if _MC_AMBIGUOUS.match(rest): raise ValueError("ambiguous final answer")
+        if letter is None:
+            boxed = _last_boxed(text)
+            if boxed is not None and re.fullmatch(r"\s*(?:\\text(?:bf)?\{)?\s*([A-Za-z])\s*\}?\s*", boxed):
+                letter = re.sub(r"[^A-Za-z]", "", boxed.replace("\\textbf", "").replace("\\text", "")).upper()
+        if letter is None or letter not in (scorer.get("choices") or [str(expected)]):
+            raise ValueError("no final answer letter")
+        return letter == str(expected), "choice_match" if letter == str(expected) else "choice_mismatch", letter, {}
+    if kind == "numeric_final":
+        candidate = _last_boxed(text)
+        if candidate is None:
+            lines = _HASH_LINE.findall(text) or _ANSWER_NUMBER.findall(text)
+            candidate = lines[-1] if lines else text
+        number = _number(candidate)
+        correct = number == decimal.Decimal(str(expected).replace(",", ""))
+        return correct, "numeric_match" if correct else "numeric_mismatch", format(number.normalize(), "f"), {}
+    if kind == "key_set":
+        found = list(dict.fromkeys(_DIGITS7.findall(text)))
+        wanted = [str(value) for value in expected]
+        hits = [value for value in wanted if value in found]
+        correct = len(hits) == len(wanted) and len(found) <= len(wanted)
+        reason = "all_keys_exact" if correct else "extra_candidates" if len(hits) == len(wanted) else "missing_keys"
+        return correct, reason, found, {"recall": len(hits) / len(wanted)}
+    if kind == "exact_text":
+        return text == expected, "exact_match" if text == expected else "answer_mismatch", text, {}
+    if kind == "json_exact":
+        body = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I)
+        normalized = _strict_json(body)
+        correct = _typed_equal(normalized, expected)
+        return correct, "json_structural_match" if correct else "json_value_or_type_mismatch", normalized, {}
+    raise ValueError("Unknown scorer.")
+
+
+def _score_bfcl(scorer, tool_calls, finish_reason, response=""):
+    if tool_calls is not None and (not isinstance(tool_calls, list) or any(
+            not isinstance(c, dict) or set(c) != {"name", "arguments"} or not isinstance(c["name"], str)
+            or not isinstance(c["arguments"], str) for c in tool_calls)):
+        raise ValueError("Invalid recorded tool calls.")
+    if tool_calls and (len(tool_calls) > 64 or any(len(c["arguments"]) > 100000 for c in tool_calls)):
+        valid, error_type = False, "bfcl_too_many_or_too_long_calls"  # Degenerate output is wrong, not an excluded error.
+    else:
+        valid, error_type = bfcl_ast.grade(scorer["category"], scorer["functions"], scorer["expected"], tool_calls or [])
+    reason = "bfcl_valid" if valid else (error_type or "bfcl_invalid")
+    if finish_reason == "length": valid, reason = False, "output_token_limit_reached"
+    return {"scored":True,"correct":bool(valid),"score":1 if valid else 0,"rule":"bfcl_ast","scoring_version":SCORING_VERSION_V2,
+            "expected":copy.deepcopy(scorer["expected"]),"normalized_answer":copy.deepcopy(tool_calls or []),"reason":reason,
+            "truncated":finish_reason == "length","bfcl_category":scorer["category"],
+            "tool_markup_in_text": bool(re.search(r"<tool_call>|<\|tool_call|\[TOOL_CALLS\]|\"(?:name|arguments)\"\s*:", response))}
+
+
+def score_response(task, response, finish_reason=None, scoring_version=SCORING_VERSION, tool_calls=None):
     """Return an auditable rule outcome. Whitespace outside the answer is ignored."""
     if not isinstance(response, str): raise ValueError("Response must be text.")
+    if scoring_version == SCORING_VERSION_V2:
+        scorer = task["scorer"]
+        if scorer["kind"] == "bfcl_ast":
+            return _score_bfcl(scorer, tool_calls, finish_reason, response)
+        visible, leak = visible_final_answer(response)
+        extra = {}
+        try:
+            correct, reason, normalized, extra = _score_v2(scorer, visible)
+        except (ValueError, RecursionError, decimal.DecimalException, re.error):
+            correct, reason, normalized = False, "invalid_answer_format", visible.strip()
+        if leak and not visible.strip(): correct, reason = False, "missing_visible_answer"
+        if finish_reason == "length": correct, reason = False, "output_token_limit_reached"
+        if scorer["kind"] == "ifeval" and (not correct and reason not in ("instruction_not_followed",) or "ifeval" not in extra):
+            # Truncated, empty or unscorable answers follow no instruction, strictly or loosely.
+            count = len(scorer["instructions"])
+            extra = {"ifeval": {"strict": [False] * count, "loose": [False] * count, "prompt_loose": False,
+                                "instruction_ids": [item["id"] for item in scorer["instructions"]]}}
+        result = {"scored":True,"correct":bool(correct),"score":1 if correct else 0,"rule":scorer["kind"],
+                  "scoring_version":SCORING_VERSION_V2,"expected":copy.deepcopy(scorer["expected"]),
+                  "normalized_answer":normalized,"reason":reason,"truncated":finish_reason == "length"}
+        if leak: result["reasoning_leak"] = leak
+        result.update(extra)
+        return result
+    if scoring_version != SCORING_VERSION: raise ValueError("Unsupported scoring version.")
     scorer = task["scorer"]
     kind, expected = scorer["kind"], scorer["expected"]
     answer = response.strip()
@@ -125,8 +308,14 @@ def score_response(task, response, finish_reason=None):
             "normalized_answer":normalized,"reason":reason,"truncated":finish_reason == "length"}
 
 
-def _score_completion(task,response,finish_reason,completion_policy):
-    result=score_response(task,response,finish_reason)
+def _effective_finish_reason(finish_reason,observed_output):
+    """A visible answer longer than the capture limit is a runaway generation: score it like finish_reason length."""
+    if isinstance(observed_output,dict) and observed_output.get("truncated") is True: return "length"
+    return finish_reason
+
+def _score_completion(task,response,finish_reason,completion_policy,scoring_version=SCORING_VERSION,tool_calls=None):
+    result=score_response(task,response,finish_reason,scoring_version,tool_calls)
+    if task["scorer"]["kind"]=="bfcl_ast": return result  # A tool call (or deliberately none) is the answer, not visible text.
     if completion_policy==COMPLETION_POLICY and not response.strip() and finish_reason!="length":
         result.update(correct=False,score=0,reason="missing_visible_answer")
     return result
@@ -163,7 +352,10 @@ def register_suite(manifest,register=True):
     for key in ("name", "version", "description"):
         if not isinstance(manifest.get(key), str) or not manifest[key] or len(manifest[key]) > 2000:
             raise ValueError("Suite %s is required and must be bounded text." % key)
-    if manifest.get("scoring_version") != SCORING_VERSION: raise ValueError("Unsupported scoring version.")
+    version = manifest.get("scoring_version")
+    if version not in SCORING_VERSIONS: raise ValueError("Unsupported scoring version.")
+    kinds = V2_KINDS if version == SCORING_VERSION_V2 else V1_KINDS
+    scorer_fields = {"kind","expected","choices"} | ({"instructions","token","category","functions"} if version == SCORING_VERSION_V2 else set())
     if not isinstance(manifest.get("source"), dict): raise ValueError("Suite source provenance is required.")
     source = manifest["source"]
     if not source or len(source)>30: raise ValueError("Provide bounded public suite source metadata.")
@@ -179,19 +371,49 @@ def register_suite(manifest,register=True):
     total_prompt_chars = 0
     for task in tasks:
         if not isinstance(task, dict): raise ValueError("Each task must be an object.")
-        if set(task)!={"id","category","prompt","scorer"}: raise ValueError("Unexpected task fields.")
+        extra_fields = set(task)-{"id","category","prompt","scorer"}
+        if not {"id","category","prompt","scorer"} <= set(task) or extra_fields-({"messages","tools"} if version == SCORING_VERSION_V2 else set()):
+            raise ValueError("Unexpected task fields.")
+        if "messages" in task:
+            msgs = task["messages"]
+            if not isinstance(msgs, list) or not 1 <= len(msgs) <= 20 or any(not isinstance(m, dict) or set(m) != {"role","content"}
+                    or m["role"] not in ("system","user","assistant") or not isinstance(m["content"], str) for m in msgs) or msgs[-1]["role"] != "user":
+                raise ValueError("Task messages must be system/user/assistant text ending with a user turn.")
+        if "tools" in task and (not isinstance(task["tools"], list) or not 0 <= len(task["tools"]) <= 64 or len(json.dumps(task["tools"])) > 200000):
+            raise ValueError("Task tools must be a bounded list.")
         item_id = task.get("id")
         if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}", item_id) or item_id in seen:
             raise ValueError("Task IDs must be unique safe identifiers.")
         seen.add(item_id)
         if not isinstance(task.get("category"), str) or not task["category"] or len(task["category"]) > 100: raise ValueError("Task category is invalid.")
-        if not isinstance(task.get("prompt"), str) or not 1 <= len(task["prompt"]) <= 200000: raise ValueError("Task prompt is invalid.")
+        if not isinstance(task.get("prompt"), str) or not 1 <= len(task["prompt"]) <= MAX_PROMPT_CHARS: raise ValueError("Task prompt is invalid.")
         total_prompt_chars += len(task["prompt"])
-        if total_prompt_chars>20000000: raise ValueError("Suite prompt material exceeds the bounded import size.")
+        if total_prompt_chars>MAX_SUITE_PROMPT_CHARS: raise ValueError("Suite prompt material exceeds the bounded import size.")
         scorer = task.get("scorer")
-        if not isinstance(scorer, dict) or scorer.get("kind") not in ("exact_text", "json_exact", "numeric_final", "multiple_choice") or "expected" not in scorer:
+        if not isinstance(scorer, dict) or scorer.get("kind") not in kinds or "expected" not in scorer:
             raise ValueError("Task needs an allowed deterministic scorer and expected answer.")
-        if set(scorer)-{"kind","expected","choices"}: raise ValueError("Unexpected scorer metadata.")
+        if set(scorer)-scorer_fields: raise ValueError("Unexpected scorer metadata.")
+        if scorer["kind"] == "ifeval":
+            if scorer["expected"] != "all_instructions_followed" or "instructions" not in scorer: raise ValueError("IFEval tasks need instructions.")
+            ifeval.validate_instructions(scorer["instructions"])
+            continue
+        if scorer["kind"] == "bfcl_ast":
+            if scorer.get("category") not in BFCL_CATEGORIES or not isinstance(scorer.get("functions"), list) \
+                    or not scorer["functions"] and "irrelevance" not in scorer["category"] \
+                    or "tools" not in task or any(not isinstance(f, dict) or not isinstance(f.get("name"), str) for f in scorer["functions"]):
+                raise ValueError("BFCL tasks need a category, function docs and tools.")
+            relevance = "relevance" in scorer["category"]
+            if relevance != (scorer["expected"] in ("no_function_call", "function_call")) or \
+                    not relevance and (not isinstance(scorer["expected"], list) or not scorer["expected"]):
+                raise ValueError("BFCL expected answers do not match the category.")
+            continue
+        if scorer["kind"] == "key_set":
+            values = scorer["expected"]
+            if scorer.get("token") != "digits7" or not isinstance(values, list) or not 1 <= len(values) <= 20 or \
+                    any(not isinstance(v, str) or not re.fullmatch(r"\d{7}", v) for v in values) or len(set(values)) != len(values):
+                raise ValueError("Key-set tasks need 1..20 distinct seven-digit expected keys.")
+            continue
+        if "instructions" in scorer or "token" in scorer: raise ValueError("Unexpected scorer metadata.")
         if scorer["kind"] != "json_exact" and not isinstance(scorer["expected"], (str,int,float)):
             raise ValueError("Expected answer is invalid.")
         if scorer["kind"] == "exact_text" and not isinstance(scorer["expected"],str): raise ValueError("Exact text answers must be strings.")
@@ -264,7 +486,9 @@ def aggregate(results, selected_ids, repeats):
         rows = [r for r in scored if r["category"] == category]
         passed = sum(bool(r["scoring"]["correct"]) for r in rows)
         distinct = [r for r in rows if r.get("repeat") == 0]
-        categories.append({"category":category,"scored":len(rows),"correct":passed,
+        attempts = sum(r["category"] == category for r in results)
+        categories.append({"category":category,"scored":len(rows),"correct":passed,"attempts":attempts,
+                           "penalized_accuracy":passed/attempts if attempts else None,
                            "accuracy":passed/len(rows) if rows else None,"percent":100*passed/len(rows) if rows else None,
                            "wilson_95":wilson(sum(bool(r["scoring"]["correct"]) for r in distinct),len(distinct))})
     repeat_scores = []
@@ -280,7 +504,40 @@ def aggregate(results, selected_ids, repeats):
             "penalized_accuracy":correct/planned if planned else None,"attempt_success_rate":len(scored)/planned if planned else None,
             "unique_items":len(selected_ids),"unique_scored_items":len({r["item_id"] for r in scored}),
             "wilson_95":interval,"category_scores":categories,"repeat_scores":repeat_scores,
-            "repeat_interpretation":"Repeated responses are dependent observations of the same items, not additional independent questions."}
+            "repeat_interpretation":"Repeated responses are dependent observations of the same items, not additional independent questions.",
+            **_aggregate_v2(results, scored)}
+
+
+def _aggregate_v2(results, scored):
+    """Reasoning observations and IFEval instruction-level scores (v2 suites)."""
+    extra = {}
+    completed = [r for r in results if r.get("status") == "ok"]
+    reasoning = [r for r in completed if ((r.get("usage") or {}).get("reasoning_tokens") or 0) > 0
+                 or (r.get("observed_output") or {}).get("reasoning_observed") is True
+                 or (r.get("scoring") or {}).get("reasoning_leak")]
+    leaks = [r for r in scored if (r.get("scoring") or {}).get("reasoning_leak")]
+    if any((r.get("scoring") or {}).get("scoring_version") == SCORING_VERSION_V2 for r in scored):
+        hidden = [r for r in completed if not r.get("tool_calls") and r.get("finish_reason") != "length"
+                  and type((r.get("usage") or {}).get("completion_tokens")) is int
+                  and r["usage"]["completion_tokens"] > 2 * len(r.get("response") or "") / 3 + 20]
+        extra["reasoning_observed"] = {"completed": len(completed), "with_reasoning_tokens": len(reasoning),
+                                       "leaked_into_answer": len(leaks),
+                                       "completion_tokens_exceed_visible_text": len(hidden),
+                                       "interpretation": "With reasoning 'none' requested, any nonzero count means the engine reasoned "
+                                                         "anyway (or hid tokens); such runs are not comparable with runs that did not."}
+    markup = [r for r in scored if (r.get("scoring") or {}).get("tool_markup_in_text")]
+    if any((r.get("scoring") or {}).get("rule") == "bfcl_ast" for r in scored):
+        extra["tool_calls_in_text"] = {"count": len(markup), "interpretation": "Tool-call markup found in visible text instead of "
+                                       "native tool_calls: the engine's tool parser is probably off or unsupported for this model."}
+    rows = [r for r in scored if isinstance((r.get("scoring") or {}).get("ifeval"), dict)]
+    if rows:
+        strict = [flag for r in rows for flag in r["scoring"]["ifeval"]["strict"]]
+        loose = [flag for r in rows for flag in r["scoring"]["ifeval"]["loose"]]
+        extra["ifeval"] = {"prompts": len(rows), "instructions": len(strict),
+                           "prompt_strict": sum(bool(r["scoring"]["correct"]) for r in rows) / len(rows),
+                           "prompt_loose": sum(bool(r["scoring"]["ifeval"]["prompt_loose"]) for r in rows) / len(rows),
+                           "instruction_strict": sum(strict) / len(strict), "instruction_loose": sum(loose) / len(loose)}
+    return extra
 
 
 def _now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -353,6 +610,14 @@ def _validate_config(config):
     for key, minimum, maximum in (("temperature",0,2),("top_p",0.00001,1)):
         if cfg[key] is None: continue
         if type(cfg[key]) not in (int,float) or not math.isfinite(cfg[key]) or not minimum <= cfg[key] <= maximum: raise ValueError("Invalid sampling %s." % key)
+    for key,(kind,minimum,maximum) in SAMPLING_EXTRAS.items():
+        value=cfg.get(key)
+        if value is None: continue
+        if kind is int and type(value) is not int or kind is float and (type(value) not in (int,float) or not math.isfinite(value)) or not minimum<=value<=maximum:
+            raise ValueError("Invalid sampling %s." % key)
+        if kind is float: cfg[key]=float(value)
+    if cfg.get("assistant_prefill") is not None and (not isinstance(cfg["assistant_prefill"],str) or not 1<=len(cfg["assistant_prefill"])<=32):
+        raise ValueError("assistant_prefill must be 1..32 characters.")
     if type(cfg["send_seed"]) is not bool: raise ValueError("send_seed must be true or false.")
     if cfg["token_limit_field"] not in ("max_tokens","max_completion_tokens"): raise ValueError("Invalid token limit field.")
     if cfg.get("endpoint_reasoning_effort") not in (None,"none","minimal","low","medium","high","xhigh"): raise ValueError("Invalid reasoning effort.")
@@ -363,6 +628,14 @@ def _validate_config(config):
     identity.build_model_configuration(cfg)
     suite_manifest(cfg["suite_id"])
     return cfg
+
+
+def _messages(task,cfg):
+    """Task messages, plus an optional partial assistant turn the engine continues (reasoning suppression)."""
+    if not cfg.get("assistant_prefill"):
+        return task.get("messages")
+    base = task.get("messages") or [{"role":"user","content":task["prompt"]}]
+    return base + [{"role":"assistant","content":cfg["assistant_prefill"],"partial":True}]
 
 
 class CapabilityRunner:
@@ -396,7 +669,7 @@ class CapabilityRunner:
 
     @staticmethod
     def _summary(run):
-        return {key:copy.deepcopy(run.get(key)) for key in ("id","benchmark_kind","created_at","finished_at","status","configuration_id","model_configuration","suite_id","suite_version","suite_digest","evaluation_key","protocol","summary","label")}
+        return {key:copy.deepcopy(run.get(key)) for key in ("id","benchmark_kind","created_at","finished_at","status","configuration_id","model_configuration","suite_id","suite_version","suite_digest","evaluation_key","protocol","summary","label","evaluation_set")}
 
     def status(self):
         with self._lock:
@@ -408,7 +681,7 @@ class CapabilityRunner:
             return {"running":self.running,"run_id":(self.run or {}).get("id"),"live":live,
                     "run":self._summary(self.run) if self.run else None,"cancelling":self.cancel_event.is_set() and self.running}
 
-    def start(self,config):
+    def start(self,config,evaluation_set=None):
         with self._start_lock:
             if self.running: raise RuntimeError("A capability benchmark is already running.")
             if self._pending_worker and self._pending_worker.is_alive(): raise RuntimeError("A previous request worker is still active; check the inference endpoint before continuing.")
@@ -419,14 +692,20 @@ class CapabilityRunner:
             task_map={task["id"]:task for task in tasks}
             tasks=[task_map[item_id] for item_id in selected]
             model_configuration = identity.build_model_configuration(cfg)
-            protocol = {"version":PROTOCOL_VERSION,"scoring_version":SCORING_VERSION,"suite_digest":suite["digest"],
+            protocol = {"version":PROTOCOL_VERSION,"scoring_version":suite["scoring_version"],"suite_digest":suite["digest"],
                         "completion_policy":COMPLETION_POLICY,
                         "sample_size_requested":cfg["sample_size"],"selection_algorithm":SELECTION_ALGORITHM,
                         "selected_item_ids":selected,"selected_item_digest":identity.canonical_digest(selected),
                         "sampling":{"temperature":cfg["temperature"],"top_p":cfg["top_p"],"seed":cfg["seed"],
                                     "seed_scope":"deterministic item selection", "send_seed":cfg["send_seed"],
                                     "requested_seed":cfg["seed"] if cfg["send_seed"] else None,
-                                    "seed_behavior":"request seed+repeat; engine determinism not verified" if cfg["send_seed"] else "selection seed only; API seed omitted"},
+                                    "seed_behavior":"request seed+repeat; engine determinism not verified" if cfg["send_seed"] else "selection seed only; API seed omitted",
+                                    **{key:cfg[key] for key in SAMPLING_EXTRAS if cfg.get(key) is not None},
+                                    **({"extras_scope":"requested; engine support not verified"} if any(cfg.get(key) is not None for key in SAMPLING_EXTRAS) else {})},
+                        **({"assistant_prefill":cfg["assistant_prefill"],
+                            "assistant_prefill_scope":"partial assistant message continued by the engine (oMLX `partial`); used to start the "
+                                                      "answer in text mode for models whose reasoning cannot be switched off otherwise"}
+                           if cfg.get("assistant_prefill") else {}),
                         "max_tokens":cfg["max_tokens"],"token_limit_field":cfg["token_limit_field"],"timeout_s":cfg["timeout_s"],"reasoning_effort_requested":cfg["endpoint_reasoning_effort"],
                         "budget_scope":"requested total generation, including reasoning and visible answer",
                         "time_policy":"no client wall-clock deadline" if cfg["timeout_s"]==0 else "explicit client wall-clock deadline",
@@ -440,6 +719,9 @@ class CapabilityRunner:
                    "suite_id":suite["id"],"suite_version":suite["version"],"suite_digest":suite["digest"],"suite":suite,
                    "protocol":protocol,"evaluation_key":identity.canonical_digest(evaluation),"results":[],
                    "interpretation":"Rule-scored capability task accuracy, not IQ. Public tasks may be contaminated; scores are not equivalent to official leaderboard harnesses."}
+            if evaluation_set is not None:
+                from .evaluations import validate_tag
+                run["evaluation_set"] = validate_tag(evaluation_set)  # Groups this run with the other suites and speed results of one setup.
             run["summary"] = aggregate([],selected,cfg["repeats"])
             _save(run)
             with self._lock:
@@ -481,6 +763,8 @@ class CapabilityRunner:
                     timeout=cfg["timeout_s"] or None,cancel=self.cancel_event,on_response=register,
                     temperature=cfg["temperature"],top_p=cfg["top_p"],seed=cfg["seed"]+repeat if cfg["send_seed"] else None,
                     token_limit_field=cfg["token_limit_field"],
+                    extra_sampling={key:cfg[key] for key in SAMPLING_EXTRAS if cfg.get(key) is not None},
+                    messages=_messages(task,cfg),tools=task.get("tools"),
                     reasoning_effort=cfg["endpoint_reasoning_effort"],capture_output=True,output_limit_chars=200000)
             except Exception as exc: state["error"] = exc
         thread = threading.Thread(target=worker,daemon=True)
@@ -501,6 +785,7 @@ class CapabilityRunner:
     def _run(self,run,cfg,tasks):
         handle = None
         failed_deadline = False
+        last_save = time.monotonic()
         try:
             if self.on_run_start: handle = self.on_run_start(run,cfg)
             self._telemetry_handle = handle
@@ -523,7 +808,11 @@ class CapabilityRunner:
                                    response_model=identity.public_request_model(value["response_model"])["value"] if value.get("response_model") else None,
                                    response_model_source="provider_reported response alias; weights not independently verified")
                         _validate_completed_observation(row,run["protocol"].get("completion_policy"))
-                        row["scoring"]=_score_completion(task,output,value.get("finish_reason"),run["protocol"].get("completion_policy"))
+                        prompt_tokens=value.get("prompt_tokens")
+                        if type(prompt_tokens) is int and prompt_tokens>0 and len(task["prompt"])>20000 and len(task["prompt"])/prompt_tokens>6:
+                            row["prompt_shortfall_suspected"]=True  # Engine may have silently truncated the prompt.
+                        if "tools" in task: row["tool_calls"]=value.get("tool_calls") or []
+                        row["scoring"]=_score_completion(task,output,_effective_finish_reason(value.get("finish_reason"),value.get("output_capture")),run["protocol"].get("completion_policy"),run["protocol"]["scoring_version"],row.get("tool_calls"))
                     except lmstudio.Cancelled:
                         row.update(status="cancelled",scoring={"scored":False,"reason":"cancelled"})
                     except Exception as exc:
@@ -533,13 +822,21 @@ class CapabilityRunner:
                         if isinstance(exc,TimeoutError) or "timed out" in str(exc).lower():
                             failed_deadline = True
                             self.cancel()
+                        early=run["results"][:2]+[row]
+                        if len(early)==3 and all(r.get("status")=="error" for r in early):
+                            # Rejected configuration (e.g. HTTP 400 for a reasoning value): stop instead of failing every item.
+                            failed_deadline = True
+                            run["diagnostic"] = public_projection("The first three requests failed; check the endpoint and settings.")
+                            self.cancel()
                     row["elapsed_s"] = time.monotonic()-started
                     if self.on_item: self.on_item(run,row,handle)
                     with self._lock:
                         run["results"].append(row)
                         run["summary"] = aggregate(run["results"],run["protocol"]["selected_item_ids"],cfg["repeats"])
                         self.live["done"] = len(run["results"])
-                    _save(run)
+                    if time.monotonic()-last_save>=15 or row.get("status")!="ok":
+                        _save(run)  # Large manifests: save at most every 15 s; the final save follows the loop.
+                        last_save=time.monotonic()
                     self._emit("result",result=copy.deepcopy(row),summary=copy.deepcopy(run["summary"]),done=self.live["done"],total=self.live["total"])
                 if self.cancel_event.is_set(): break
             run["status"] = "error" if failed_deadline else "cancelled" if self.cancel_event.is_set() else "completed"
@@ -615,7 +912,8 @@ def validate_import(value):
     # Validate without registering an untrusted imported suite globally.
     register_suite(manifest,register=False)
     protocol = run.get("protocol") or {}
-    if protocol.get("version") != PROTOCOL_VERSION or protocol.get("scoring_version") != SCORING_VERSION or protocol.get("suite_digest") != digest:
+    if protocol.get("version") != PROTOCOL_VERSION or protocol.get("scoring_version") not in SCORING_VERSIONS or \
+            protocol.get("scoring_version") != manifest.get("scoring_version") or protocol.get("suite_digest") != digest:
         raise ValueError("Unsupported or inconsistent capability protocol.")
     if "completion_policy" in protocol and protocol["completion_policy"]!=COMPLETION_POLICY:raise ValueError("Unsupported capability completion policy.")
     if run.get("config") is not None and not isinstance(run["config"],dict):raise ValueError("Saved capability configuration must be an object.")
@@ -630,6 +928,12 @@ def validate_import(value):
         val=sampling.get(key)
         if val is None:continue
         if type(val) not in (int,float) or not math.isfinite(val) or not minimum<=val<=maximum:raise ValueError("Invalid capability sampling protocol.")
+    for key,(kind,minimum,maximum) in SAMPLING_EXTRAS.items():
+        val=sampling.get(key)
+        if val is None:continue
+        if type(val) not in ((int,) if kind is int else (int,float)) or not math.isfinite(val) or not minimum<=val<=maximum:raise ValueError("Invalid capability sampling protocol.")
+    if "assistant_prefill" in protocol and (not isinstance(protocol["assistant_prefill"],str) or not 1<=len(protocol["assistant_prefill"])<=32):
+        raise ValueError("Invalid assistant prefill.")
     if type(sampling.get("send_seed")) is not bool:raise ValueError("API seed request policy must be explicit.")
     if sampling.get("requested_seed")!=(sampling.get("seed") if sampling["send_seed"] else None):raise ValueError("Sampling seed request metadata mismatch.")
     effort=protocol.get("reasoning_effort_requested")
@@ -664,12 +968,19 @@ def validate_import(value):
             if not isinstance(row.get("response"),str) or len(row["response"])>200000:raise ValueError("Capability answer exceeds the bounded audit size.")
             if row.get("audit_response_redacted"): raise ValueError("Redacted answers cannot be independently rescored; import the reviewed full audit file.")
             _validate_completed_observation(row,protocol.get("completion_policy"))
-            scoring = _score_completion(task,row.get("response"),row.get("finish_reason"),protocol.get("completion_policy"))
-            if row.get("scoring") != scoring: raise ValueError("Recorded score does not match the audited answer.")
+            if ("tools" in task) != ("tool_calls" in row): raise ValueError("Tool-call evidence does not match the task.")
+            scoring = _score_completion(task,row.get("response"),_effective_finish_reason(row.get("finish_reason"),row.get("observed_output")),protocol.get("completion_policy"),protocol["scoring_version"],row.get("tool_calls"))
+            if identity.canonical_digest(row.get("scoring")) != identity.canonical_digest(scoring):
+                raise ValueError("Recorded score does not match the audited answer.")  # Exact types: 0 is not False.
         elif row.get("status") not in ("error","cancelled") or (row.get("scoring") or {}).get("scored"):
             raise ValueError("Request failures must be unscored.")
+        elif row.get("status")=="error" and protocol.get("scoring_version")==SCORING_VERSION_V2 and not (row.get("diagnostic") and row.get("error_type")):
+            raise ValueError("v2 request errors must keep their diagnostic and error type.")
     run["summary"] = aggregate(results,selected,repeats)
     run["config"] = endpoints.public_config(run.get("config") or {})
+    if "evaluation_set" in run:
+        from .evaluations import validate_tag
+        run["evaluation_set"] = validate_tag(run["evaluation_set"])
     return _public_run(run)
 
 

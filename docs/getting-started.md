@@ -7,7 +7,28 @@ Install Python 3.9 or newer. Wattever does not need Python packages or a JavaScr
 - **OpenAI-compatible endpoint:** start an inference engine such as Strata, llama.cpp or LM Studio and load your model there. Wattever needs streaming Chat Completions; model discovery is optional. Other OpenAI API surfaces are not required or implemented by this integration.
 - **LM Studio (managed):** install [LM Studio](https://lmstudio.ai/), download models and run `lms bootstrap`. Start LM Studio's local server, then click **Connect** in Benchmarks; Wattever contacts no engine before that. It can then load/unload models and schedule context and MTP settings through its CLI. The API defaults to `http://127.0.0.1:1234`; `LMS_BASE_URL` changes that managed connection. Explicit configured URLs and saved measurements keep their original addresses and timing provenance.
 
-Download and extract the [Wattever 2.6.1 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.6.1/Wattever-2.6.1.zip), or clone the repository. Use documentation matching that source version. Start `Wattever.bat` on Windows, `Wattever.command` on macOS, or `sh Wattever.sh` on Linux. You can also run `python -m wattever.server` in the extracted folder or repository. The server listens on loopback and prints its URL; keep its window open. `GPU_BENCH_PORT` sets the starting port (default 8713); `GPU_BENCH_NO_BROWSER=1` suppresses automatic browser opening.
+Download and extract the [Wattever 2.7.0 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.7.0/Wattever-2.7.0.zip), or clone the repository. Use documentation matching that source version. Start `Wattever.bat` on Windows, `Wattever.command` on macOS, or `sh Wattever.sh` on Linux. You can also run `python -m wattever.server` in the extracted folder or repository. The server listens on loopback and prints its URL; keep its window open. `GPU_BENCH_PORT` sets the starting port (default 8713); `GPU_BENCH_NO_BROWSER=1` suppresses automatic browser opening.
+
+### Guided benchmark
+
+The helper opens on **System**. Under **Benchmark this machine**, pick **Speed**, **Capabilities** or **Speed + capabilities** to open a four-step guide:
+
+1. **Measure:** what to measure, **Quick** or **Full** (question counts are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison).
+2. **Connect:** **LM Studio on this computer** (Wattever loads each model itself) or an **OpenAI-compatible server** such as llama.cpp, Ollama, vLLM or oMLX. Presets fill the usual addresses; an API key is optional and never saved. Keep **The server runs on this computer** ticked only when it does, so power and hardware are attributed correctly.
+3. **Models:** tick up to 16 models; each gets its own evaluation and they run one after another.
+4. **Review:** check the plan, name the setup (the name is public) and start.
+
+Progress appears on System with a **Stop** button; details stream in Benchmarks and Capabilities. Each model's speed benchmark and capability suites are saved as one evaluation set: **Share → Evaluation sets** downloads the speed results, the capability results or both, and **Resume** continues an interrupted set. The helper keeps the computer from sleeping while anything runs (the display can still turn off). See [quick and full evaluations](capabilities.md#quick-and-full-evaluations) for the question counts and what a quick result can and cannot separate.
+
+### Windows notes
+
+- Use `http://127.0.0.1:PORT/v1` for servers on this computer. The helper also sends `localhost` to 127.0.0.1 when a server listens there, because Windows tries IPv6 first and a refused attempt adds about two seconds to every request.
+- Requests to this computer and to private network addresses bypass any system proxy (VPN clients, Clash, Fiddler, corporate settings); cloud endpoints keep it.
+- vLLM in WSL: reach it through `127.0.0.1` (WSL forwards localhost by default). A WSL `172.x` address counts as another machine unless you tick **The server runs on this computer**.
+- If Hyper-V or WSL reserved port 8713, the helper moves to the next free port and prints it. To choose a port: `set GPU_BENCH_PORT=9713` in Command Prompt, or `$env:GPU_BENCH_PORT=9713` in PowerShell, before starting.
+- Keep the repository out of OneDrive-synced folders such as Desktop or Documents: syncing locks result files while they are written.
+
+### Manual benchmarks
 
 On **Benchmarks**, choose your provider. For a generic endpoint, enter your engine's API base URL, such as `http://127.0.0.1:8000/v1` (a root URL also works), and, under **Connection options**, its API key if it needs one. The key is sent only to that endpoint and is never saved, so enter it again after reloading the page. Click **Connect**. Wattever supplies a display name and an opaque route identity automatically; no label or ID is required. Model discovery lists the IDs exposed by the connected endpoint. If the provider does not expose `/models`, supply its exact served model ID manually. The Python helper connects directly, so browser CORS permission is only needed in hosted browser mode.
 

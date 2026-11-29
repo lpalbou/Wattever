@@ -262,7 +262,8 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
                        temperature=0.0, disable_thinking=False, on_response=None,
                        api_key=None, api_base=False, provider_name="LM Studio",
                        reasoning_effort=None, capture_output=False, output_limit_chars=200000,
-                       seed=None, top_p=None, token_limit_field="max_tokens"):
+                       seed=None, top_p=None, token_limit_field="max_tokens", extra_sampling=None,
+                       messages=None, tools=None):
     """Stream one completion and time the two phases separately.
 
     time-to-first-token covers tokenisation, prompt ingestion and the first
@@ -284,7 +285,7 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
         raise ValueError("Token limit field must be max_tokens or max_completion_tokens.")
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": messages if messages is not None else [{"role": "user", "content": prompt}],
         token_limit_field: int(max_tokens),
         "stream": True,
         "stream_options": {"include_usage": True},
@@ -292,6 +293,12 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
     if temperature is not None: body["temperature"] = temperature
     if seed is not None: body["seed"] = int(seed)
     if top_p is not None: body["top_p"] = float(top_p)
+    if tools: body["tools"] = tools  # Native function calling (OpenAI tools format).
+    for key, value in (extra_sampling or {}).items():
+        # Explicit sampler fields (top_k, min_p, penalties) override engine presets.
+        if key not in ("top_k", "min_p", "presence_penalty", "repetition_penalty", "thinking_budget"):
+            raise ValueError("Unsupported sampling field.")
+        if value is not None: body[key] = value
     if capture_output and (type(output_limit_chars) is not int or not 1 <= output_limit_chars <= 200000):
         raise ValueError("Output capture limit must be between 1 and 200000 characters.")
     if reasoning_effort is not None:
@@ -321,10 +328,13 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
     stream_complete = False
     reported_timings = {}
     observed_output_kinds = set()
+    tool_calls = {}  # index -> {"name", "arguments"} accumulated from streamed deltas
+    tool_call_ids = {}
     first_output_kind = None
     empty_deltas_before_output = 0
     captured_output = []
     captured_chars = 0
+    capture_overflow = False
     response_model = None
 
     try:
@@ -384,18 +394,44 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
             content = delta.get("content")
             # LM Studio and older vLLM stream `reasoning_content`; current vLLM streams `reasoning`.
             reasoning = delta.get("reasoning_content")
-            if reasoning is None:
-                reasoning = delta.get("reasoning")
+            if reasoning is None and isinstance(delta.get("reasoning"), str):
+                reasoning = delta["reasoning"]  # Some servers (vLLM, newer OpenAI-style) use `reasoning`.
             if content is not None and not isinstance(content, str) or reasoning is not None and not isinstance(reasoning, str):
                 raise RuntimeError("Invalid streamed output text.")
-            kinds = (["reasoning_content"] if reasoning else []) + (["content"] if content else [])
-            piece = (reasoning or "") + (content or "")
+            calls = delta.get("tool_calls") or []
+            if not isinstance(calls, list):
+                raise RuntimeError("Invalid streamed tool calls.")
+            call_text = ""
+            for position, call in enumerate(calls):
+                if not isinstance(call, dict):
+                    raise RuntimeError("Invalid streamed tool call.")
+                function = call.get("function") or {}
+                name, arguments = function.get("name"), function.get("arguments")
+                index = call.get("index")
+                if type(index) is not int:
+                    # No index: a new id, or a name arriving after a complete call, starts a new call.
+                    last = max(tool_calls) if tool_calls else None
+                    fresh = last is None or (call.get("id") and call.get("id") != tool_call_ids.get(last)) or \
+                        (isinstance(name, str) and name and tool_calls[last]["name"] and tool_calls[last]["arguments"])
+                    index = (last + 1 if last is not None else 0) if fresh else last
+                if call.get("id"): tool_call_ids.setdefault(index, call.get("id"))
+                entry = tool_calls.setdefault(index, {"name": "", "arguments": ""})
+                if isinstance(name, str) and name and entry["name"] == name:
+                    name = None  # Some servers resend the full name in every chunk.
+                if isinstance(name, str): entry["name"] += name
+                if isinstance(arguments, str): entry["arguments"] += arguments
+                elif isinstance(arguments, dict): entry["arguments"] += json.dumps(arguments)
+                call_text += (name if isinstance(name, str) else "") + (arguments if isinstance(arguments, str) else "")
+            kinds = (["reasoning_content"] if reasoning else []) + (["content"] if content else []) + (["tool_calls"] if calls else [])
+            piece = (reasoning or "") + (content or "") + call_text
             observed_output_kinds.update(kinds)
             if capture_output and content:
+                room = output_limit_chars - captured_chars
+                if room > 0:
+                    captured_output.append(content[:room])
                 captured_chars += len(content)
                 if captured_chars > output_limit_chars:
-                    raise RuntimeError("Completion exceeds the bounded output capture limit; response not scored.")
-                captured_output.append(content)
+                    capture_overflow = True  # Keep draining the stream; the row is scored as an output-limit failure.
             if (not piece and t_first is None and not delta.get("role")
                     and not choices[0].get("finish_reason")):
                 empty_deltas_before_output += 1
@@ -439,9 +475,20 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
         raise RuntimeError("Invalid completion token-details object.")
     cached_tokens = _usage_count(prompt_details, "cached_tokens")
     reasoning_tokens = _usage_count(details, "reasoning_tokens")
+    reasoning_tokens_reported = reasoning_tokens
+    usage_warnings = []
     if (reasoning_tokens is not None and completion_tokens is not None
             and reasoning_tokens > completion_tokens):
-        raise RuntimeError("Reasoning token count exceeds total completion tokens.")
+        # Some servers (e.g. oMLX streaming) re-tokenize the streamed reasoning text
+        # and over-count it. When reasoning was actually streamed, clamp it to the
+        # completion total (reasoning is a subset of it): every generated token still
+        # counts for throughput, and visible-answer semantics (output_capture) are
+        # unaffected. Without streamed reasoning the usage is unexplained: reject it.
+        if "reasoning_content" not in observed_output_kinds:
+            raise RuntimeError("Reasoning token count exceeds total completion tokens.")
+        usage_warnings.append("server reported reasoning_tokens=%d > completion_tokens=%d; clamped to completion_tokens"
+                              % (reasoning_tokens, completion_tokens))
+        reasoning_tokens = completion_tokens
     # Usage, finish markers and response teardown may arrive well after the
     # last generated text. Only the last observed output ends decode.
     decode_s = t_last - t_first if t_first is not None and t_last > t_first else None
@@ -489,7 +536,10 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
                          "observed_output_kinds": sorted(observed_output_kinds),
                          "empty_deltas_before_output": empty_deltas_before_output,
                          "reasoning_streamed": reasoning_streamed,
-                         "reasoning_token_count_source": "server_usage" if reasoning_tokens is not None else "unavailable",
+                         "reasoning_token_count_source": ("server_usage_clamped_to_completion_tokens" if usage_warnings else "server_usage")
+                                                         if reasoning_tokens is not None else "unavailable",
+                         "reasoning_tokens_reported": reasoning_tokens_reported,
+                         "usage_warnings": usage_warnings,
                          "requested_reasoning_effort": reasoning_effort if reasoning_effort is not None else "none" if disable_thinking else None,
                          "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
                          "decode_token_scope": decode_scope,
@@ -513,7 +563,9 @@ def measure_completion(model, prompt, max_tokens, base=DEFAULT_BASE, timeout=180
     }
     if capture_output:
         result["output_text"] = "".join(captured_output)
-        result["output_capture"] = {"scope": "visible content only; streamed reasoning excluded", "limit_chars": output_limit_chars, "truncated": False,
+        if tools is not None:
+            result["tool_calls"] = [tool_calls[key] for key in sorted(tool_calls)]
+        result["output_capture"] = {"scope": "visible content only; streamed reasoning excluded", "limit_chars": output_limit_chars, "truncated": capture_overflow,
                                     "visible_content_observed": bool(captured_output),
                                     "visible_answer_present": bool(result["output_text"].strip()),
                                     "reasoning_observed": reasoning_streamed,

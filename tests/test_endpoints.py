@@ -220,8 +220,10 @@ class EndpointIntegrationTests(unittest.TestCase):
         self.assertEqual(self.requests[-1][2]["max_completion_tokens"],16)
         default=bench._measure_completion(self.cfg,"org/model","capture",16)
         self.assertNotIn("output_text",default)
-        with self.assertRaisesRegex(RuntimeError,"capture limit"):
-            lmstudio.measure_completion("org/model","capture",16,base=self.cfg["endpoint_base_url"],api_base=True,capture_output=True,output_limit_chars=10)
+        capped=lmstudio.measure_completion("org/model","capture",16,base=self.cfg["endpoint_base_url"],api_base=True,capture_output=True,output_limit_chars=10)
+        self.assertEqual(capped["output_text"],"a"*10)
+        self.assertTrue(capped["output_capture"]["truncated"])
+        self.assertFalse(value["output_capture"]["truncated"])
 
     def test_missing_usage_is_unknown_not_stream_chunk_tokens(self):
         value = runner.BenchRunner()._measure_completion(self.cfg, "org/model", "no usage", 4)

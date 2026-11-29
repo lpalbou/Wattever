@@ -14,12 +14,16 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / "results"
     paths = [Path(p) for p in args.paths] if args.paths else sorted(
-        list((root / "runs").glob("*.json")) + list((root / "capabilities").glob("*.json")))
+        list((root / "runs").glob("*.json")) + list((root / "capabilities").glob("*.json")) +
+        list((root / "evaluations").glob("*.json")))
     failed = False
     for path in paths:
         try:
             run = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(run, dict) and run.get("benchmark_kind") == "capability":
+            if isinstance(run, dict) and run.get("benchmark_kind") == "evaluation_set":
+                from wattever.evaluations import validate_manifest_files
+                errors = validate_manifest_files(run, str(path.resolve().parents[1]))
+            elif isinstance(run, dict) and run.get("benchmark_kind") == "capability":
                 from wattever.capabilities import validate_import
                 validate_import(run)
                 errors = []

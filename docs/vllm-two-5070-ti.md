@@ -10,7 +10,7 @@ sources.
 
 [Wattever run, 82,960-token pool](../results/runs/20261120-180306_rtx-5070-ti_f7bfac8a77.json)
 · [Wattever run, 188,832-token pool](../results/runs/20261120-191559_rtx-5070-ti_b78375c125.json)
-· [LM Studio baseline](../results/runs/20261119-185313_rtx-5070-ti_4365041ded.json)
+· [LM Studio baseline](../results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged; source run 20261119-185313_rtx-5070-ti_4365041ded)
 · [Long-prompt sweep](../results/aggregates/vllm-two-5070-ti-long-prompts.csv)
 · [Prefix reuse probe](../results/aggregates/vllm-two-5070-ti-prefix-reuse.csv)
 · [Energy per batch](../results/aggregates/vllm-two-5070-ti-energy.csv)

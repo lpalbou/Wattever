@@ -489,7 +489,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "Endpoint redirects are not followed.", headers, fp)
 
 def open_request(request, timeout):
-    return urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout)
+    from .localnet import handlers
+    return urllib.request.build_opener(NoRedirect(), *handlers()).open(request, timeout=timeout)
 
 
 def reachable(cfg, timeout=5):

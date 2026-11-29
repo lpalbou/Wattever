@@ -43,6 +43,24 @@
       'Reported reasoning: '+(cfg.reported_reasoning || 'unknown'),'Reported MTP: '+(cfg.reported_mtp || 'unknown')].join(' · ');
     $('#cap-connection').textContent = !ui.browserMode() && !ui.ready() ? 'No engine connected' : ui.connection().endpoint_label || (ui.connection().provider === 'lmstudio' ? 'LM Studio' : 'Endpoint');
   }
+  const PROFILE_REASONING=value=>value && value!=='none' && value!=='default' ? 'on' : 'none';
+  function mode() { return $('#cap-mode')?.value || 'suite'; }
+  function profileInfo() {
+    const current=mode(), panel=$('#cap-profile'), profile=state.profiles?.[current];
+    document.querySelectorAll?.('.cap-suite-field').forEach(node=>{node.hidden=current!=='suite';});
+    if(panel)panel.hidden=current==='suite';
+    if(current==='suite' || !$('#cap-profile-plan'))return;
+    if(!profile){$('#cap-profile-plan').textContent='Profiles are unavailable from this helper. Relaunch Wattever to load them.';return;}
+    const steps=profile.plans[PROFILE_REASONING($('#cap-reasoning').value)] || [], questions=steps.reduce((sum,step)=>sum+step.questions*step.repeats,0);
+    const suites=steps.map(step=>`${root.WatteverCapabilityDashboard?.suiteTitle?.({id:step.suite_id}) || step.suite_id} ${step.questions}${step.repeats>1?' ×'+step.repeats:''}`).join(' · ');
+    $('#cap-profile-plan').textContent=`${profile.title} (profile v${profile.version}): ${suites} — ${questions} requests, budgets set per suite`+
+      (PROFILE_REASONING($('#cap-reasoning').value)==='on'?' (reasoning sampling: temperature 0.6, top_p 0.95, top_k 20).':' (reasoning off, temperature 0).')+
+      ` Speed sweep: ${profile.speed_sizes.map(size=>size>=1000?Math.round(size/1000)+'k':size).join(', ')} tokens, 1 query. ${profile.description}`;
+  }
+  async function loadProfiles() {
+    try{const data=await ui.api('/api/evaluations');state.profiles=data.profiles || null;state.setStatus=data.status || null;}catch(error){state.profiles=null;}
+    profileInfo();
+  }
   function suiteInfo() {
     const suite = state.suites.find(item=>(item.id || item.suite_id) === $('#cap-suite').value);
     if (!suite) { $('#cap-suite-info').textContent = ''; return; }
@@ -76,7 +94,7 @@
     const query=state.libraryQuery.toLowerCase(),runs=state.runs.filter(run=>{const model=descriptor(run);return [model.model,model.quant,model.endpoint,run.label,run.suite_id].join(' ').toLowerCase().includes(query);});
     $('#cap-runs').innerHTML=runs.length?runs.map(run=>{
       const model=descriptor(run),summary=run.summary || run,rate=percent(summary),suite=run.suite_id || run.suite?.id || 'Capability suite';
-      return `<div class="cap-run ${state.focus===run.id?'cap-run-active':''}"><input type="checkbox" value="${escape(run.id)}" ${state.selected.has(run.id)?'checked':''} aria-label="Compare ${escape(model.model)}" title="Include in comparison"><button type="button" data-cap-run="${escape(run.id)}" title="${escape(run.label || run.id)}"><span class="cap-run-title"><strong>${escape(model.model)}</strong><b>${number(rate)}${rate==null?'':'%'}</b></span><small>${escape(model.quant)} &middot; ${escape(model.endpoint)}</small><small>${escape(root.WatteverCapabilityDashboard?.suiteTitle?.({id:suite,name:run.suite?.name}) || suite)} &middot; ${escape(run.status || '')}${run.community?' &middot; Shared':''}</small><span class="cap-run-mini-track"><span style="width:${rate==null?0:Math.max(0,Math.min(100,rate))}%"></span></span></button></div>`;
+      return `<div class="cap-run ${state.focus===run.id?'cap-run-active':''}"><input type="checkbox" value="${escape(run.id)}" ${state.selected.has(run.id)?'checked':''} aria-label="Compare ${escape(model.model)}" title="Include in comparison"><button type="button" data-cap-run="${escape(run.id)}" title="${escape(run.label || run.id)}"><span class="cap-run-title"><strong>${escape(model.model)}</strong><b>${number(rate)}${rate==null?'':'%'}</b></span><small>${escape(model.quant)} &middot; ${escape(model.endpoint)}</small><small>${escape(root.WatteverCapabilityDashboard?.suiteTitle?.({id:suite,name:run.suite?.name}) || suite)} &middot; ${escape(run.status || '')}${run.community?' &middot; Shared':''}${run.evaluation_set?' &middot; '+escape(run.evaluation_set.profile==='custom'?'Set':run.evaluation_set.profile[0].toUpperCase()+run.evaluation_set.profile.slice(1)+' set'):''}</small><span class="cap-run-mini-track"><span style="width:${rate==null?0:Math.max(0,Math.min(100,rate))}%"></span></span></button></div>`;
     }).join(''):'<p class="hint">'+(state.runs.length?'No runs match this search.':'No capability results yet.')+'</p>';
     $('#cap-runs').querySelectorAll('input').forEach(input=>input.addEventListener('change',async()=>{if(input.checked)state.selected.add(input.value);else state.selected.delete(input.value);try{await compare();}catch(error){message(error.message,true);}}));
     $('#cap-runs').querySelectorAll('[data-cap-run]').forEach(button=>button.addEventListener('click',()=>detail(button.dataset.capRun,true).then(compare).catch(error=>message(error.message,true))));
@@ -131,11 +149,18 @@
     if (state.busy) return; state.busy=true;
     try {
       const status=await request('/status'), live=status.live || {};
-      $('#cap-start').disabled=!!status.running || ui.browserMode() || !state.runnerCompatible; $('#cap-cancel').hidden=!status.running;
+      let set=null;try{set=ui.browserMode()?null:await ui.api('/api/evaluations/status');}catch(error){set=null;}
+      const setRunning=!!set?.running;
+      $('#cap-start').disabled=!!status.running || setRunning || ui.browserMode() || !state.runnerCompatible; $('#cap-cancel').hidden=!status.running && !setRunning;
+      state.setRunning=setRunning;
       $('#cap-run-status').hidden=!status.running;
       $('#cap-progress').hidden=!status.running;
       $('#cap-progress div').style.width=live.total ? Math.min(100,100*(live.done || 0)/live.total)+'%' : '0%';
-      $('#cap-live').textContent=status.running ? [live.phase,live.item_id,live.category,`${live.done || 0}/${live.total || 0}`].filter(Boolean).join(' · ') : '';
+      const steps=set?.evaluation_set?.steps || [], index=steps.findIndex(step=>step.status==='running');
+      const setLine=setRunning ? `${state.profiles?.[set.evaluation_set.profile]?.title || 'Evaluation set'} · step ${index+1}/${steps.length} · ${set.current_step?.kind==='speed'?'speed benchmark (see Results)':set.current_step?.suite_id || ''}` : '';
+      $('#cap-run-status').hidden=!status.running && !setRunning;
+      $('#cap-live').textContent=[setLine,status.running ? [live.phase,live.item_id,live.category,`${live.done || 0}/${live.total || 0}`].filter(Boolean).join(' · ') : ''].filter(Boolean).join(' — ');
+      if(setRunning && !state.timer)state.timer=setInterval(poll,1000);
       if(status.running && status.run_id && dashboard){
         const first=state.liveRun!==status.run_id;
         if(first){state.liveRun=status.run_id;state.liveCursor=0;}if(!state.cache.has(status.run_id))await load(status.run_id);
@@ -148,7 +173,7 @@
       }
       const telemetry=live.telemetry || {};
       $('#cap-telemetry').innerHTML=[['CPU',telemetry.cpu_util_percent,'%'],['GPU mean',telemetry.gpu_util,'%'],['All GPUs power',telemetry.gpu_w,'W'],['RAM',telemetry.system_memory_percent,'%'],['VRAM sum',telemetry.vram_percent,'%'],['CPU temp',telemetry.cpu_temp_c,'°C'],['GPU max temp',telemetry.temp_c,'°C']].filter(item=>Number.isFinite(item[1])).map(([label,value,unit])=>`<div class="stat"><div class="k">${label}</div><div class="v">${number(value)} <span class="u">${unit}</span></div></div>`).join('')+(typeof liveGpuCards === 'function' ? liveGpuCards(telemetry) : '');
-      if (!status.running && state.timer) {
+      if (!status.running && !setRunning && state.timer) {
         clearInterval(state.timer); state.timer=null; message('Test finished.');
         const following=!state.focus || state.focus===status.run_id;state.cache.clear();await refresh();
         if(status.run_id && following){state.selected=new Set([status.run_id]);await detail(status.run_id);await compare();}
@@ -162,6 +187,15 @@
       if (!ui.ready()) throw new Error('No inference engine is connected. Connect one in Benchmarks, then start the test.');
       const cfg=config();
       if (!cfg.model) throw new Error('Select a model.');
+      if (mode()!=='suite') {
+        $('#cap-start').disabled=true; message('Starting evaluation set…');
+        const {suite_id,sample_size,repeats,max_tokens,seed,send_seed,top_p,temperature,...base}=cfg;
+        const started=await ui.api('/api/evaluations/start',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...base,profile:mode(),include_speed:$('#cap-include-speed').checked,label:$('#cap-set-label').value.trim()})});
+        message('Evaluation set '+started.set_id+' started. Each suite appears below as it runs; the speed sweep appears in Results.');
+        state.timer=state.timer || setInterval(poll,1000); await poll(); root.WatteverEvaluationSets?.refresh();
+        return;
+      }
       $('#cap-start').disabled=true; message('Starting…');
       const result=await request('/start',cfg);state.cache.delete(result.run_id);state.focus=result.run_id;state.selected=new Set([result.run_id]);await refresh();
       state.timer=setInterval(poll,1000); await poll();
@@ -194,17 +228,19 @@
       const next=hadSuites && available(selectedSuite) ? selectedSuite : preferredSuites.find(available) || suiteId(state.suites.find(suite=>suite.source?.kind==='bundled_dataset') || {}) || suiteId(state.suites[0] || {});
       if(next) $('#cap-suite').value=next;
       suiteInfo();
+      if (!ui.browserMode()) await loadProfiles(); else profileInfo();
       await refresh(); if (!ui.browserMode()) await poll();
     } catch(error) {message(error.message,true);}
   }
   $('#cap-new-run')?.addEventListener('click',()=>{const panel=$('#cap-launch-panel');if(panel){panel.open=!panel.open;if(panel.open)$('#cap-model').focus({preventScroll:true});}});
   $('#cap-run-search')?.addEventListener('input',event=>{state.libraryQuery=event.target.value;renderLibrary();});
   $('#cap-start').addEventListener('click',start);
-  $('#cap-cancel').addEventListener('click',async()=>{try{await request('/cancel',{});message('Stopping…');}catch(error){message(error.message,true);}});
+  $('#cap-cancel').addEventListener('click',async()=>{try{if(state.setRunning)await ui.api('/api/evaluations/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});else await request('/cancel',{});message('Stopping…');}catch(error){message(error.message,true);}});
+  $('#cap-mode')?.addEventListener('change',profileInfo);
   $('#cap-refresh').addEventListener('click',()=>{state.cache.clear();if(ui.browserMode())root.WatteverCapabilityCatalog?.refresh();activate();});
   $('#cap-suite').addEventListener('change',suiteInfo);
-  $('#cap-reasoning').addEventListener('change',identity);
+  $('#cap-reasoning').addEventListener('change',()=>{identity();profileInfo();});
   $('#cap-import').addEventListener('change',async event=>{try{const file=event.target.files[0];if(file){await request('/import',JSON.parse(await file.text()));state.cache.clear();await refresh();message('Imported.');}}catch(error){message(error.message,true);}finally{event.target.value='';}});
   $('#cap-export').addEventListener('click',event=>{event.preventDefault();download('/export.json'+(state.selected.size?'?ids='+[...state.selected].map(encodeURIComponent).join(','):''),'wattever-capabilities.json').catch(error=>message(error.message,true));});
-  root.WatteverCapabilities={activate,descriptor,percent,interval,config,unknownConfiguration};
+  root.WatteverCapabilities={activate,descriptor,percent,interval,config,unknownConfiguration,selected:()=>[...state.selected]};
 })(window);

@@ -30,6 +30,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(ROOT, "web")
 from wattever.privacy import public_projection
 from wattever.system_monitor import SystemMonitor
+from wattever import keepawake, localnet
+
+localnet.install()  # Local inference servers bypass system proxies; on Windows, localhost goes to 127.0.0.1.
+STATIC_TYPES = {".js": "application/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
+                ".svg": "image/svg+xml", ".png": "image/png"}
 DEFAULT_PORT = 8713
 
 # The four models this was built for. Matching is loose because publishers
@@ -129,8 +134,31 @@ def _cap_telemetry_finish(run, sampler):
         run["telemetry"] = {"history": sampler.history(), "summary": sampler.summary()}
 
 
+EVAL_QUEUE = None
+
+
+def _eval_queue():
+    global EVAL_QUEUE
+    if EVAL_QUEUE is None:
+        from . import evaluations
+        # Look the runners up at call time so tests and restarts see the current objects.
+        EVAL_QUEUE = evaluations.EvaluationQueue(BENCH, _cap_bench)
+    return EVAL_QUEUE
+
+
 def _any_running():
-    return BENCH.running or bool(CAP_BENCH and CAP_BENCH.running)
+    return BENCH.running or bool(CAP_BENCH and CAP_BENCH.running) or bool(EVAL_QUEUE and EVAL_QUEUE.running)
+
+
+def _evaluation_sets():
+    from . import evaluations
+    queue = _eval_queue()
+    sets = evaluations.list_sets()
+    active = queue.active_ids()
+    for item in sets:
+        if evaluations.interrupted(item) and item["id"] not in active:
+            item["status"] = "interrupted"  # The helper stopped mid-set or before a queued set; resume runs the unfinished steps.
+    return sets
 
 
 def _other_helper_running(current_port):
@@ -143,6 +171,41 @@ def _other_helper_running(current_port):
         return bool(status.get("running") or status.get("capability_running"))
     except (urllib.error.URLError, OSError, ValueError):
         return False
+
+
+def _helper_activity(port, timeout=0.6):
+    """What another Wattever helper on this computer is running, or None when it is idle or absent."""
+    def get(path):
+        with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=timeout) as response:
+            if not response.headers.get("Server", "").startswith(("Wattever/", "GpuBench/")): raise ValueError("not a helper")
+            return json.load(response)
+    try:
+        status = get("/api/status")
+        if status.get("running"):
+            models = ((status.get("run") or {}).get("config") or {}).get("models") or []
+            return {"port": port, "kind": "speed", "model": public_projection(", ".join(map(str, models[:3])))}
+        if status.get("capability_running"):
+            cap = get("/api/capabilities/status")
+            run, live = cap.get("run") or {}, cap.get("live") or {}
+            model = ((run.get("model_configuration") or {}).get("model") or {}).get("value") or ""
+            return {"port": port, "kind": "capability", "model": public_projection(str(model)), "suite_id": run.get("suite_id"),
+                    "done": live.get("done"), "total": live.get("total")}
+    except (urllib.error.URLError, OSError, ValueError, AttributeError, TypeError):
+        return None
+    return None
+
+
+def activity(current_port, span=20):
+    """This helper's work and the work of other helpers on nearby ports, so a new run does not skew a running one."""
+    from concurrent.futures import ThreadPoolExecutor
+    ports = [port for port in range(DEFAULT_PORT, DEFAULT_PORT + span) if port != current_port]
+    with ThreadPoolExecutor(max_workers=len(ports) or 1) as pool:
+        others = [item for item in pool.map(_helper_activity, ports) if item]
+    here = None
+    if EVAL_QUEUE and EVAL_QUEUE.running: here = "evaluation"
+    elif BENCH.running: here = "speed"
+    elif CAP_BENCH and CAP_BENCH.running: here = "capability"
+    return {"busy": bool(here or others), "here": here, "other_helpers": others}
 
 
 def _mark_interrupted(run):
@@ -278,7 +341,8 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.normpath(os.path.join(WEB_DIR, rel))
         if not path.startswith(WEB_DIR) or not os.path.isfile(path):
             return self._error(404, "not found")
-        ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        # The Windows registry can map .js to text/plain; the web files' types are fixed here.
+        ctype = STATIC_TYPES.get(os.path.splitext(path)[1].lower()) or mimetypes.guess_type(path)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript",):
             ctype += "; charset=utf-8"
         with open(path, "rb") as fh:
@@ -353,6 +417,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps(_cap_bench().export(run_id), ensure_ascii=False, allow_nan=False),
                                       extra={"Content-Disposition": 'attachment; filename="%s.json"' % run_id})
                 return self._json(run)
+            if route == "/api/evaluations":
+                from . import evaluations
+                _cap_bench()  # Registers the bundled suites that profiles reference.
+                return self._json({"profiles": evaluations.describe_profiles(), "sets": _evaluation_sets(),
+                                   "status": _eval_queue().status()})
+            if route == "/api/activity":
+                return self._json(activity(self.server.server_port))
+            if route == "/api/evaluations/status":
+                return self._json(_eval_queue().status())
+            if route.startswith("/api/evaluations/") and route.endswith("/export"):
+                from . import evaluations
+                set_id = urllib.parse.unquote(route[len("/api/evaluations/"):-len("/export")])
+                include = [part for part in (query.get("include") or ["speed,capability"])[0].split(",") if part]
+                bundle = evaluations.export(set_id, include)
+                name = set_id + "-" + "-".join(include) + ".json"
+                return self._send(200, json.dumps(bundle, ensure_ascii=False, allow_nan=False),
+                                  extra={"Content-Disposition": 'attachment; filename="%s"' % name})
             if route == "/api/capabilities/export.json":
                 ids = (query.get("ids") or [""])[0].split(",")
                 runs = [_cap_bench().export(r["id"]) for r in _cap_bench().list_runs() if not ids[0] or r["id"] in ids]
@@ -520,6 +601,27 @@ class Handler(BaseHTTPRequestHandler):
                     conflict = self._work_conflict()
                     if conflict: return self._error(409, conflict)
                     return self._json({"run_id": _cap_bench().start(self._body())})
+            if route == "/api/evaluations/start":
+                with WORK_LOCK:
+                    conflict = self._work_conflict()
+                    if conflict: return self._error(409, conflict)
+                    queue = _eval_queue()
+                    set_id = queue.start(self._body())
+                    return self._json({"set_id": set_id, "set_ids": queue.status()["set_ids"]})
+            if route == "/api/evaluations/cancel":
+                _eval_queue().cancel()
+                return self._json({"ok": True})
+            if route == "/api/evaluations/group":
+                from . import evaluations
+                with WORK_LOCK:
+                    active = {run_id for run_id in ((BENCH.run or {}).get("id") if BENCH.running else None,
+                                                    (CAP_BENCH.run or {}).get("id") if CAP_BENCH and CAP_BENCH.running else None) if run_id}
+                    return self._json(evaluations.group(self._body(), running_ids=active))
+            if route == "/api/evaluations/import":
+                from . import evaluations
+                with WORK_LOCK:
+                    if _any_running(): return self._error(409, "Wait for the benchmark to finish before importing.")
+                    return self._json(evaluations.import_bundle(self._body(), _cap_bench()))
             if route == "/api/capabilities/cancel":
                 body = self._body()
                 if "expected_run_id" in body:
@@ -751,11 +853,19 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def find_port(start=DEFAULT_PORT, tries=20):
+    """The first port near `start` that nothing answers on and that can be bound.
+    Binding matters on Windows, where Hyper-V and WSL reserve port ranges that refuse connections but cannot be used."""
     for offset in range(tries):
         port = start + offset
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            if sock.connect_ex(("127.0.0.1", port)) != 0:
-                return port
+            if sock.connect_ex(("127.0.0.1", port)) == 0:
+                continue
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind(("127.0.0.1", port))
+        except OSError:
+            continue
+        return port
     raise RuntimeError("No free port found near %d" % start)
 
 
@@ -811,6 +921,7 @@ def main():
     url = "http://127.0.0.1:%d/" % port
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.daemon_threads = True
+    awake = keepawake.KeepAwake(_any_running).start()
     print("=" * 62)
     print("  LLM GPU Benchmark  --  %s" % url)
     print("=" * 62)
@@ -848,6 +959,7 @@ def main():
     except KeyboardInterrupt:
         print("\nStopping...")
     finally:
+        awake.stop()
         SYSTEM_MONITOR.stop(final=True)
         BENCH.cancel()
         if CAP_BENCH: CAP_BENCH.cancel()

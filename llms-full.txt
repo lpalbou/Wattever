@@ -67,9 +67,9 @@ Open [Wattever on GitHub Pages](https://lpalbou.github.io/Wattever/), start an O
 ## Full local helper quick start
 
 1. Start your inference engine and load a model. For managed LM Studio operation, install LM Studio, download models and run `lms bootstrap` once. Other endpoints do not need LM Studio.
-2. Download and extract the [Wattever 2.6.1 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.6.1/Wattever-2.6.1.zip), or clone the repository. Use the matching documentation and source version.
+2. Download and extract the [Wattever 2.7.0 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.7.0/Wattever-2.7.0.zip), or clone the repository. Use the matching documentation and source version.
 3. On Windows run `Wattever.bat`; on macOS run `Wattever.command`; on Linux run `sh Wattever.sh`. Alternatively run `python -m wattever.server` from the repository.
-4. Open the displayed local URL. On **Benchmarks**, choose **OpenAI-compatible endpoint**, enter your API base URL and use **Connect**. Wattever identifies the endpoint where evidence is available and supplies its display name automatically; no manual label or ID is required. Enter a model ID manually if discovery is unavailable. Select each desired prompt size and concurrent query count independently, then start. Leave the server running until the benchmark finishes.
+4. Open the displayed local URL. It opens on **System**, where **Benchmark this machine** guides you in four steps: measure speed, capabilities or both (quick or full); connect LM Studio on this computer or an OpenAI-compatible server; tick one or more models; review and start. Each model's results are saved together as one evaluation that you can share. For every option, use **Benchmarks** directly: choose **OpenAI-compatible endpoint**, enter your API base URL and use **Connect**. Wattever identifies the endpoint where evidence is available and supplies its display name automatically; no manual label or ID is required. Enter a model ID manually if discovery is unavailable. Select each desired prompt size and concurrent query count independently, then start. Leave the server running until the benchmark finishes.
 
 See [Getting started](docs/getting-started.md) for both provider modes and [Measurements and sessions](docs/measurements.md) for interpretation. The external inference engine controls model loading, quantization, context, KV cache, GPU placement and speculative decoding. With Strata Control, start the server and load the model there; connecting Wattever does not start or switch Strata models. Generic endpoint power measurements require an explicit assertion that inference runs on the benchmark computer; remote inference power remains unavailable.
 
@@ -174,7 +174,28 @@ Install Python 3.9 or newer. Wattever does not need Python packages or a JavaScr
 - **OpenAI-compatible endpoint:** start an inference engine such as Strata, llama.cpp or LM Studio and load your model there. Wattever needs streaming Chat Completions; model discovery is optional. Other OpenAI API surfaces are not required or implemented by this integration.
 - **LM Studio (managed):** install [LM Studio](https://lmstudio.ai/), download models and run `lms bootstrap`. Start LM Studio's local server, then click **Connect** in Benchmarks; Wattever contacts no engine before that. It can then load/unload models and schedule context and MTP settings through its CLI. The API defaults to `http://127.0.0.1:1234`; `LMS_BASE_URL` changes that managed connection. Explicit configured URLs and saved measurements keep their original addresses and timing provenance.
 
-Download and extract the [Wattever 2.6.1 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.6.1/Wattever-2.6.1.zip), or clone the repository. Use documentation matching that source version. Start `Wattever.bat` on Windows, `Wattever.command` on macOS, or `sh Wattever.sh` on Linux. You can also run `python -m wattever.server` in the extracted folder or repository. The server listens on loopback and prints its URL; keep its window open. `GPU_BENCH_PORT` sets the starting port (default 8713); `GPU_BENCH_NO_BROWSER=1` suppresses automatic browser opening.
+Download and extract the [Wattever 2.7.0 source archive](https://github.com/lpalbou/Wattever/releases/download/v2.7.0/Wattever-2.7.0.zip), or clone the repository. Use documentation matching that source version. Start `Wattever.bat` on Windows, `Wattever.command` on macOS, or `sh Wattever.sh` on Linux. You can also run `python -m wattever.server` in the extracted folder or repository. The server listens on loopback and prints its URL; keep its window open. `GPU_BENCH_PORT` sets the starting port (default 8713); `GPU_BENCH_NO_BROWSER=1` suppresses automatic browser opening.
+
+### Guided benchmark
+
+The helper opens on **System**. Under **Benchmark this machine**, pick **Speed**, **Capabilities** or **Speed + capabilities** to open a four-step guide:
+
+1. **Measure:** what to measure, **Quick** or **Full** (question counts are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison).
+2. **Connect:** **LM Studio on this computer** (Wattever loads each model itself) or an **OpenAI-compatible server** such as llama.cpp, Ollama, vLLM or oMLX. Presets fill the usual addresses; an API key is optional and never saved. Keep **The server runs on this computer** ticked only when it does, so power and hardware are attributed correctly.
+3. **Models:** tick up to 16 models; each gets its own evaluation and they run one after another.
+4. **Review:** check the plan, name the setup (the name is public) and start.
+
+Progress appears on System with a **Stop** button; details stream in Benchmarks and Capabilities. Each model's speed benchmark and capability suites are saved as one evaluation set: **Share → Evaluation sets** downloads the speed results, the capability results or both, and **Resume** continues an interrupted set. The helper keeps the computer from sleeping while anything runs (the display can still turn off). See [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations) for the question counts and what a quick result can and cannot separate.
+
+### Windows notes
+
+- Use `http://127.0.0.1:PORT/v1` for servers on this computer. The helper also sends `localhost` to 127.0.0.1 when a server listens there, because Windows tries IPv6 first and a refused attempt adds about two seconds to every request.
+- Requests to this computer and to private network addresses bypass any system proxy (VPN clients, Clash, Fiddler, corporate settings); cloud endpoints keep it.
+- vLLM in WSL: reach it through `127.0.0.1` (WSL forwards localhost by default). A WSL `172.x` address counts as another machine unless you tick **The server runs on this computer**.
+- If Hyper-V or WSL reserved port 8713, the helper moves to the next free port and prints it. To choose a port: `set GPU_BENCH_PORT=9713` in Command Prompt, or `$env:GPU_BENCH_PORT=9713` in PowerShell, before starting.
+- Keep the repository out of OneDrive-synced folders such as Desktop or Documents: syncing locks result files while they are written.
+
+### Manual benchmarks
 
 On **Benchmarks**, choose your provider. For a generic endpoint, enter your engine's API base URL, such as `http://127.0.0.1:8000/v1` (a root URL also works), and, under **Connection options**, its API key if it needs one. The key is sent only to that endpoint and is never saved, so enter it again after reloading the page. Click **Connect**. Wattever supplies a display name and an opaque route identity automatically; no label or ID is required. Model discovery lists the IDs exposed by the connected endpoint. If the provider does not expose `/models`, supply its exact served model ID manually. The Python helper connects directly, so browser CORS permission is only needed in hosted browser mode.
 
@@ -256,6 +277,22 @@ For a command-line contribution, fork and clone the repository, create a branch,
 For a linked machine comparison, contribute every member listed in `comparison_group.run_ids`, including its root run. **Open machine benchmark** then selects the available members together in Results. The files retain separate engines, settings and sessions; a group does not turn externally queued requests into parallel backend execution. Use clear labels and optional public `tags` for the GPU, engine, model, quantization and technique; tags appear with the run's scientific metadata. Review notes and recorded runtime observations alongside requested/reported/effective settings. See [machine comparison linking](docs/api.md).
 
 To keep one entry per machine configuration, merge its benchmarks before contributing: tick them in Results and choose **Merge into one…**, or use the helper's [consolidation route](docs/api.md). Publish the resulting single JSON file and remove the superseded source entries from the active catalog. Engine-specific results, settings and provenance remain inside the benchmark's sessions, `engine_groups` and source metadata. Consolidation preserves measurement rows and does not change the backend's concurrency behavior.
+
+## Share an evaluation set (speed, capabilities or both)
+
+An evaluation set keeps one setup's speed benchmark and capability suites together; see [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations). In **Share → Evaluation sets**, open a set and choose **Download Speed**, **Download Capabilities** or **Download Both**. The bundle contains the set manifest, limited to the shared results, and the public export of each result. Endpoint URLs and credentials are excluded as for individual files; review labels and notes as usual.
+
+To exchange results directly between helpers, use **Import set bundle**. Capability results are re-scored, speed results are validated, and a speed bundle and a capability bundle of the same set are merged into one set.
+
+To contribute, split the bundle into files and open one pull request:
+
+```sh
+python tools/split_evaluation_bundle.py my-set-speed-capability.json
+python tools/validate_results.py results/evaluations/<set-id>.json results/runs/<id>.json results/capabilities/<id>.json
+git add results/evaluations/<set-id>.json results/runs/<id>.json results/capabilities/<id>.json
+```
+
+The split tool writes `results/evaluations/<set-id>.json`, `results/runs/<id>.json` and `results/capabilities/<id>.json`, and refuses to overwrite a different file with the same name. The validator checks that every result listed in a manifest is present and carries the set tag. To share only speed or only capabilities, export that part; the manifest then lists only those results. Each file also stands on its own: contributing a single benchmark or capability run follows the sections above.
 
 ## Open a model comparison
 
@@ -466,6 +503,73 @@ Use **Capabilities** to compare rule-scored task accuracy separately from throug
 | `mmlu-pro-test-chat-v1` | 12,032 | MMLU-Pro test split, 14 subjects and up to ten choices; zero-shot generated letters |
 | `mmlu-pro-balanced64-chat-v1` | 64 | Fixed category-balanced MMLU-Pro subset, four or five questions per subject; zero-shot generated letters |
 
+### Scoring v2 suites
+
+Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their original scores; v1 and v2 results are never paired.
+
+| Suite ID | Items | What it measures | Recommended settings |
+| --- | ---: | --- | --- |
+| `mmlu-pro-direct-v2` | 12,032 | All MMLU-Pro test questions with a single-letter answer and no chain of thought. Its size makes small paired differences between quantizations or engines of one model detectable. | reasoning `none`, `max_tokens` 4096 |
+| `mmlu-pro-direct-balanced1400-v2` | 1,400 | 100 questions per subject, for slower machines. Detects paired gaps of roughly 2–3 points. | reasoning `none`, `max_tokens` 4096 (models still work calculations out visibly; a 256-token budget cut off half the answers of Qwen3.8-Flash-Next) |
+| `ifeval-v2` | 541 | IFEval verifiable instructions. The headline is prompt-level strict accuracy; the summary also reports prompt-level loose and instruction-level strict/loose scores. | reasoning `none`, `max_tokens` 4096 |
+| `longctx-retrieval-v2` | 60 | Deterministic multi-needle retrieval at about 16k, 32k, 64k and 96k tokens (64k–380k characters). Each size has 5 single-code, 5 four-code and 5 three-vault prompts. | reasoning `none`, `max_tokens` 256; load at least 128k context |
+
+**How v2 grades:**
+- It scores only the visible final answer. Text up to the last `</think>`, an unterminated `<think>` block, and gpt-oss/harmony analysis channels are removed. A `reasoning_leak` flag records that this happened.
+- **Multiple-choice answers** are taken from the **last** answer statement anywhere in the reply. Recognised forms:
+  - an `Answer:` label, followed by the letter in any case, with optional Markdown, brackets or `<X>`;
+  - "the (correct) answer/option/choice is X";
+  - "Option X";
+  - a reply that is only a letter, or a letter followed by its option text ("B. Paris");
+  - `\boxed{X}`.
+
+  Outside an explicit `Answer:` label, only a capital letter counts, so the article "a" is never read as option A. The letter must be followed by punctuation or the end of the line, so "Answer: I believe…" is not read as option I. Hedges such as `B, C`, `(B) or (C)`, `B/C` or "B, but it could be C" are format failures, and so is a letter outside the item's choices.
+- **Numeric answers** use the last balanced `\boxed{}`, else the last `####` line, else the number right after the last "answer". Simple LaTeX wrappers (`\text`, `\textbf`), `$`, `**`, thousands separators, a leading `m+n=` and a trailing period are stripped. Nothing is evaluated symbolically.
+- Long-context answers must list every requested seven-digit code and no other seven-digit number, so dumping every candidate code doesn't pass. The summary records recall.
+- A `length` finish is always incorrect. Summaries add `reasoning_observed`, which counts answers that used reasoning tokens even when reasoning `none` was requested.
+
+**BFCL v4 (`bfcl-v4-ast600-v2`).** 600 single-turn entries from the Berkeley Function Calling Leaderboard:
+
+| Categories | Entries each |
+| --- | ---: |
+| simple, multiple, parallel, parallel-multiple | 100 |
+| live simple, live multiple, irrelevance, live irrelevance | 50 |
+
+- **Selection:** per-category SHA-256 rank, via `tools/build_bfcl_subset.py`.
+- **Request:** entries are sent as BFCL's native function-calling (FC) mode does it: the original messages, no system prompt, and the functions converted to OpenAI `tools` (`.` becomes `_` in names, plus the Python 3 hint).
+- **Grading:** the streamed `tool_calls` are graded with BFCL's own AST checker (`wattever/bfcl_ast.py`, vendored from gorilla commit `6ea57973`). Irrelevance passes only when no tool call is made.
+- **What a failure means:** a tool call written as text inside the answer counts as a failure, as in official FC mode. The summary's `tool_calls_in_text` counts these, so an engine whose tool parser is off is visible.
+- **Agreement with the official checker:** 4,800 generated outputs, zero disagreements.
+- **Comparing with the leaderboard:** compare per category with its per-category numbers. The 600-item total is not the leaderboard's overall score.
+
+**SuperGPQA hard (`supergpqa-hard600-v2`).**
+- 600 of the 7,050 hard questions, a population-proportional SHA-256 sample (`tools/build_supergpqa_hard.py`), asked with the official zero-shot prompt.
+- Published hard accuracy:
+
+| Model | Hard accuracy |
+| --- | ---: |
+| gpt-oss-20b | 45.2% |
+| Qwen3-235B-A22B | 40.3% |
+| QwQ-32B-preview | 34.1% |
+| Qwen2.5-32B-Instruct | 22.1% |
+
+- Wattever's letter extraction differs from the official one in a few edge cases. It reads lowercase answers and the last answer statement, and it rejects hedges such as "B or C". The official extractor instead picks the first letter of a hedge and maps bare option text to a letter.
+
+**IFEval port.** The IFEval checkers are a port of google-research `instruction_following_eval` at commit `e6890f85`. Wattever bundles no NLTK, which changes two things:
+- Sentence counting uses the official module's own rule-based splitter instead of the Punkt model.
+- Capital-word counting uses a regex tokenizer.
+
+Language detection uses vendored langdetect 1.0.9 with a fixed seed. A differential test against the official code agreed on every check of 8,115 synthetic responses, except two letter-frequency prompts whose "letter" is `#` or `!`. For those, the official code substitutes a random letter; Wattever counts the requested character.
+
+**Sampling.** Capability starts accept `top_k`, `min_p`, `presence_penalty` and `repetition_penalty`. They are sent and recorded in the evaluation fingerprint only when set. Otherwise each engine applies its own preset, so set them explicitly when comparing engines at temperatures above 0.
+
+**Comparisons.**
+- The paired test reports an exact two-sided McNemar p-value on first-repeat items that only one run answered correctly. A request that failed on one side counts as incorrect there.
+- Comparisons warn when coverage differs by more than one point, or when only one run shows reasoning tokens (one engine reasoned despite `none`).
+- The summary's `reasoning_observed` also counts answers whose billed completion tokens far exceed the visible text.
+- A run stops when its first three requests all fail, so a rejected setting (for example HTTP 400 for `none`) doesn't produce a run of errors.
+- Imported runs must reproduce every recorded score with identical types.
+
 The external test splits are bundled for offline use. GSM8K is pinned to upstream revision `3101c7d5072418e28b9008a6636bde82a006892c` under MIT. ARC uses the `ARC-V1-Feb2018` archive's Challenge test member under CC BY-SA 4.0. The loader checks each extracted file's exact SHA-256 and item count before registering a suite. Source links, hashes, archive member, attribution and licenses are in [dataset provenance](corpora/capabilities/README.md). The archive ETag records source provenance; it is not the extracted file's cryptographic checksum.
 
 MMLU-Pro is pinned to dataset revision `b189ec765aa7ed75c8acfea42df31fdae71f97be`, whose dataset card declares MIT. Its bundled JSONL preserves question text, options, keys and subjects while excluding gold chain-of-thought explanations. The separate balanced 64 suite selects questions by stable ID and subject using seed `73129`; no answer or model result determines selection. It defaults to **Full suite**, which tests all 64 questions. Its subject weighting differs from the full 12,032-question test split. Subsampling that 64-question suite again does not preserve its guaranteed four-to-five questions per subject.
@@ -488,6 +592,32 @@ These are versioned Wattever chat adaptations. GSM8K uses a zero-shot final `###
 6. Open a saved result to explore its dashboard. Select category bars, outcomes or repeats to filter the question matrix, then select a cell to inspect the prompt, expected output and visible response. Select multiple results for configuration comparisons. Different evaluation keys indicate different experiments.
 
 Requested sampling is recorded, including temperature, optional top-p and reasoning effort. The seed always determines question selection. **Also send seed to the inference API** is off by default; with `send_seed: true`, it additionally requests `seed + repeat` for generation. Top-p defaults to omitted, and a blank temperature omits that parameter. The endpoint's determinism and effective settings are not independently verified. Repeats expose response variation on the same questions and do not create independent new questions. A provider can change its served weights or routing without changing its public alias; record any known changes as a new configuration.
+
+## Quick and full evaluations
+
+To evaluate a setup (one model on one engine and machine, with fixed settings), use **Benchmark this machine** on **System**, which also takes several models and can run speed only or capabilities only, or choose **Evaluation → Quick evaluation** or **Full evaluation** in **Capabilities** instead of a single suite. Wattever then runs, one after another:
+
+1. an optional speed benchmark of the same model and connection (one query; quick: 512, 5k, 20k and 80k tokens; full: 512 to 120k), saved in `results/runs/` like any benchmark;
+2. six capability suites, each saved in `results/capabilities/`.
+
+The profile sets question counts, budgets and sampling. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed, with larger budgets.
+
+| Suite | Quick, reasoning off | Quick, reasoning on | Full | Budget off / on |
+| --- | ---: | ---: | ---: | ---: |
+| IFEval | 200 | 200 | 541 | 4,096 / 16,384 |
+| MMLU-Pro balanced | 400 | 200 | 1,400 | 16,384 / 32,768 |
+| LongBench v2 (≤64k) | 191 (all) | 100 | 191 | 16,384 / 32,768 |
+| AIME 2025–2026 | 60 (all) | 60 | 60 (×2 with reasoning) | 16,384 / 40,960 |
+| BFCL v4 AST | 300 | 300 | 600 | 2,048 / 16,384 |
+| SuperGPQA hard | 200 | 100 | 200 | 16,384 / 32,768 |
+
+Subsets come from the seeded ranking, so every model answers the same questions, and a smaller subset is contained in a larger one: reasoning-on questions are a subset of reasoning-off questions, and quick questions are a subset of full ones. A full result can therefore be re-scored on the quick questions. Checked against seven full local runs, the quick subsets kept every model's rank on MMLU-Pro, AIME, BFCL and SuperGPQA. IFEval moved by 2 points on average (at most 5), so IFEval separates groups of models, not models within a few points. LongBench at 100 questions reordered models, so it runs in full when reasoning is off. A quick evaluation separates model tiers; use the full profile to rank models within about 3–5 points.
+
+BFCL measures single-turn function calling. It does not measure multi-step agentic work.
+
+Each result file carries an `evaluation_set` tag (set ID, profile and version, step, label). A manifest in `results/evaluations/<set-id>.json` lists the steps and their result IDs. The set and its scores appear under **Share → Evaluation sets**. A failed step does not stop the following suites. **Stop** cancels the current step and skips the remaining ones. **Resume** runs the unfinished steps after reconnecting the same endpoint; connection details are never saved. Results run separately can be linked afterwards: select them in Results and Capabilities, then choose **Group selected results into a set**.
+
+Load the model with the intended context before starting. Capability suites never load or unload models. A managed LM Studio speed sweep loads the model for each prompt size, so check the loaded context before the capability steps.
 
 ## Explore a result
 
@@ -4348,7 +4478,7 @@ sources.
 
 [Wattever run, 82,960-token pool](results/runs/20261120-180306_rtx-5070-ti_f7bfac8a77.json)
 · [Wattever run, 188,832-token pool](results/runs/20261120-191559_rtx-5070-ti_b78375c125.json)
-· [LM Studio baseline](results/runs/20261119-185313_rtx-5070-ti_4365041ded.json)
+· [LM Studio baseline](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged; source run 20261119-185313_rtx-5070-ti_4365041ded)
 · [Long-prompt sweep](results/aggregates/vllm-two-5070-ti-long-prompts.csv)
 · [Prefix reuse probe](results/aggregates/vllm-two-5070-ti-prefix-reuse.csv)
 · [Energy per batch](results/aggregates/vllm-two-5070-ti-energy.csv)
@@ -4952,6 +5082,40 @@ A model ID is required; endpoint naming/identity is resolved automatically for d
 
 Only one speed or capability run may execute at a time; conflicting starts/imports return 409. Capability tests do not load/unload models for either provider. Local telemetry requires explicit `endpoint_inference_local: true` for both. Outstanding requests after timeout/cancellation continue to block new benchmarks until their client workers exit; `/api/status` reports that wait. External engine cancellation remains unverified, and Wattever does not terminate the external engine. Import recomputes summary/grades from full audit answers and validates hashes; it does not authenticate the reported model or operator.
 
+## Evaluation set routes
+
+An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a single-query speed sweep, six capability suites, or both, one after another. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations).
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/evaluations` | `profiles` (resolved plans for reasoning off and on, speed sizes), saved `sets` with each step's status and score, and the queue `status` |
+| `GET /api/activity` | `busy`, `here` (`speed`, `capability`, `evaluation` or null) and `other_helpers`: other Wattever helpers on this computer (ports 8713–8732) that are running a speed benchmark or a capability evaluation, with model, suite and progress. The guided benchmark stays disabled while anything runs |
+| `GET /api/evaluations/status` | Running set, its manifest, the current step, `set_ids` (every set of this start, in run order) and `position` (index of the running set) |
+| `POST /api/evaluations/start` | Connection fields as for capability starts, plus `profile`, `include_speed` and `include_capabilities` (both default true; at least one), an optional public `label`, and `model` or `models` (1..16 distinct IDs, one set each). Every set is planned, validated and saved as `queued` before the first runs. Returns `set_id` (the first) and `set_ids`. With `resume_set_id` and the same single model, runs only the unfinished steps |
+| `POST /api/evaluations/cancel` | Stops the current step and skips the remaining ones and any queued sets; they are saved as `cancelled` and can be resumed |
+| `POST /api/evaluations/group` | `benchmark_run_ids` and/or `capability_run_ids`: links results that were run separately into a `custom` set, tagging each file (speed files are backed up first). A result already in another set, or a file the helper cannot write, is refused before anything changes |
+| `GET /api/evaluations/<set-id>/export?include=speed,capability` | Bundle with the manifest and the public projections of the chosen result families: `speed`, `capability` or both |
+| `POST /api/evaluations/import` | Validates and saves a bundle: capability runs are re-scored as in capability import, speed runs pass the contribution validator, every result must carry the set tag. Importing speed and capability bundles of one set separately merges them into one manifest |
+
+Example start:
+
+```json
+{
+  "provider": "openai",
+  "endpoint_base_url": "http://127.0.0.1:8000/v1",
+  "models": ["<served-model-id>", "<another-model-id>"],
+  "profile": "quick",
+  "include_speed": true,
+  "include_capabilities": true,
+  "endpoint_reasoning_effort": "none",
+  "endpoint_inference_local": true,
+  "label": "M5 Ultra · oMLX · Qwen3.6-35B oQ4e",
+  "reproducibility": {"engine": "oMLX", "quantization": "oQ4e"}
+}
+```
+
+The profile sets each suite's question count, generation budget, repeats and sampling; `suite_id`, `sample_size`, `max_tokens`, `repeats`, `temperature`, `top_p`, `top_k` and `send_seed` in the body are ignored. While a set runs, other speed or capability starts return 409.
+
 ## Managed LM Studio configuration
 
 The default provider is `lmstudio`. `LMS_BASE_URL` selects its API (default `http://127.0.0.1:1234`). Explicit environment/configuration URLs remain unchanged; historical timings are not adjusted for connection-address differences. For example:
@@ -5077,6 +5241,8 @@ Canonical source: [docs/troubleshooting.md](docs/troubleshooting.md)
 - **Power unavailable:** check `nvidia-smi` for NVIDIA sensors. On macOS, use the launcher and accept the optional power prompt; without authorization speed tests still work. Other sensors may not provide power. See [measurements](docs/measurements.md).
 - **Load failure or context overflow:** reduce prompt size or simultaneous queries, inspect model context limits and available memory, or choose a smaller model. A failure is retained in results; use the retry option after correcting the cause.
 - **Extension rejected:** extensions require matching hardware, selected GPU/driver and corpus. Managed LM Studio also checks its version; external repairs require reconnection to the saved endpoint. Start a separate benchmark if compatibility changed or cannot be verified. See [sessions](docs/measurements.md).
+- **Windows: every request is about two seconds slow, or local requests fail behind a VPN or proxy:** use `http://127.0.0.1:PORT/v1` instead of `localhost`. Current helpers already redirect `localhost` to 127.0.0.1 when a server listens there and bypass system proxies for this computer and private addresses; restart an older helper. See [Windows notes](docs/getting-started.md#windows-notes).
+- **A long run stopped overnight:** the computer slept. The helper now keeps the system awake while a benchmark, evaluation or evaluation set runs; on an older helper set sleep to Never for the run. Resume the set from **Share → Evaluation sets**.
 - **No response from Wattever:** check the URL printed by its launcher and keep the server window open. The default starting port is 8713 but another available port may be selected. See [getting started](docs/getting-started.md).
 - **Updated files but old UI or API:** finish active work, restart the helper and reload the page. `/api/version` includes a `build_id`; matching release numbers alone do not establish a matching build. The launcher preserves active speed/capability runs and can replace only an identified idle older helper. Use its printed URL; do not stop the model server to refresh Wattever.
 - **Browser disconnect / WinError 10053:** a closed or aborted browser connection does not establish a benchmark failure. The helper handles disconnects while sending headers/body; reconnect and inspect saved status/results before starting another run. Update/restart an idle helper if its request handler still prints a disconnect traceback.
@@ -5156,8 +5322,13 @@ Canonical source: [CHANGELOG.md](CHANGELOG.md)
 
 # Changelog
 
-## Unreleased
+## 2.7.0 - 2026-11-29
 
+- Adds **Benchmark this machine** to System, which is now the tab the helper opens on. Three choices (**Speed**, **Capabilities**, **Speed + capabilities**) open a four-step guide: what to measure, Quick or Full and the reasoning effort; where the models run (LM Studio on this computer, or an OpenAI-compatible server with presets for LM Studio, Ollama, llama.cpp, vLLM and oMLX and an optional key that is never saved); which models (up to 16, filterable); then a review with the plan and a public name for the setup. Progress shows on System, with each step's status and score and a **Stop** button. While this helper or another Wattever helper on the same computer is running anything, the choices are greyed out and say what is running, because two runs at once would skew both (`GET /api/activity`). Advanced controls stay in Benchmarks and Capabilities.
+- Runs several models in one start: `POST /api/evaluations/start` takes `models` (1..16) and creates one evaluation set per model, all validated and saved as `queued` before the first runs; `/api/evaluations/status` reports `set_ids` and `position`. **Stop** also cancels the queued sets, which can be resumed. Sets can now hold speed only (`include_capabilities: false`) or capabilities only (`include_speed: false`).
+- Keeps the computer awake while a benchmark, evaluation or evaluation set runs, on Windows (`SetThreadExecutionState`) and macOS (`caffeinate -i`). Only idle system sleep is prevented, and only while something runs. Previously the default sleep timer could suspend a multi-hour run.
+- Windows: requests to `localhost` go to 127.0.0.1 when a server listens there. Windows tries IPv6 first, and the refused attempt added about two seconds to every request, inflating time to first token. Requests to this computer and to private network addresses no longer go through a system proxy, while cloud endpoints keep it. The helper skips ports reserved by Hyper-V or WSL instead of failing to start. Saving an evaluation set manifest retries while another process holds the file, and a failed save no longer stops the models queued after it. `Wattever.bat` finds `python` when the `py` launcher is missing, ignores the Microsoft Store placeholder and requires Python 3.9 or newer. The helper serves its scripts and styles with fixed content types, whatever the Windows registry says.
+- Adds **Quick** and **Full** evaluations in Capabilities: one launch runs a setup's speed benchmark (optional) and six capability suites (IFEval, MMLU-Pro, LongBench v2, AIME, BFCL, SuperGPQA) with versioned per-suite question counts, budgets and sampling for reasoning off or on. Quick subsets are the same for every model and nested inside the full ones. Each result keeps its own file and is tagged with its evaluation set; the set manifest is saved in `results/evaluations/`. **Share → Evaluation sets** shows each set's steps and scores, resumes an interrupted set, groups results that were run separately, and downloads the speed results, the capability results or both as one bundle; **Import set bundle** validates and merges them on another helper. `tools/split_evaluation_bundle.py` turns a bundle into contribution files, and `tools/validate_results.py` checks set manifests. New routes under `/api/evaluations`.
 - Opens Benchmarks without contacting any inference engine. The form is filled from the last connection made in this browser, and models are listed only when you click **Connect**. The header shows which engine is connected ("No engine connected", "LM Studio connected", "Reconnect needed" after the form changes) instead of an LM Studio status. Previously the page contacted LM Studio or the last endpoint as it opened, and reported an LM Studio that was simply not started as "LM Studio has no models indexed".
 - Says what a failed **Connect** found, beside the button: an LM Studio whose local server is not answering (with a **Start LM Studio's server** button that acts only when clicked), a missing `lms` command, an address where nothing answers, a refused API key, an address that is not an API base. A typed model ID is used only when the engine answered without a model list, and is shown as "not checked", never as connected.
 - Shows what is loading: a note with a spinner over Benchmarks while the computer's hardware is read, over the benchmark library, over the model list while an engine is asked for its models, over System until its first reading and over Capabilities; Results names the benchmark it is reading; Share says when it is preparing a bundle.

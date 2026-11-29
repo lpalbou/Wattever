@@ -266,6 +266,7 @@ def summarise(run):
         "measurement_client": run.get("measurement_client"),
         "classification": run.get("classification") or {},
         "comparison_group": run.get("comparison_group"),
+        "evaluation_set": run.get("evaluation_set"),
         "hardware_follow_ups": run.get("hardware_follow_ups", []),
         "schema_version": run.get("schema_version", 1),
         "concurrency_levels": sorted({r.get("concurrency", 1) for r in results}),

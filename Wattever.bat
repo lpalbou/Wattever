@@ -4,15 +4,13 @@ cd /d "%~dp0"
 title LLM GPU Benchmark
 
 set "PY="
-where py >nul 2>&1
-if %errorlevel%==0 set "PY=py -3"
-if not defined PY (
-  where python >nul 2>&1
-  if %errorlevel%==0 set "PY=python"
-)
+where py >nul 2>&1 && set "PY=py -3"
+if not defined PY where python >nul 2>&1 && set "PY=python"
+rem The Microsoft Store placeholder python.exe exits with 9009; also require Python 3.9 or newer.
+if defined PY %PY% -c "import sys; sys.exit(sys.version_info < (3, 9))" >nul 2>&1 || set "PY="
 if not defined PY (
   echo.
-  echo   Python 3 was not found on this machine.
+  echo   Python 3.9 or newer was not found on this machine.
   echo   Install it from https://www.python.org/downloads/ ^(tick "Add python.exe to PATH"^)
   echo   and run this file again. No other packages are needed.
   echo.

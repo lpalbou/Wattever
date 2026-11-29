@@ -176,6 +176,40 @@ A model ID is required; endpoint naming/identity is resolved automatically for d
 
 Only one speed or capability run may execute at a time; conflicting starts/imports return 409. Capability tests do not load/unload models for either provider. Local telemetry requires explicit `endpoint_inference_local: true` for both. Outstanding requests after timeout/cancellation continue to block new benchmarks until their client workers exit; `/api/status` reports that wait. External engine cancellation remains unverified, and Wattever does not terminate the external engine. Import recomputes summary/grades from full audit answers and validates hashes; it does not authenticate the reported model or operator.
 
+## Evaluation set routes
+
+An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a single-query speed sweep, six capability suites, or both, one after another. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](capabilities.md#quick-and-full-evaluations).
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/evaluations` | `profiles` (resolved plans for reasoning off and on, speed sizes), saved `sets` with each step's status and score, and the queue `status` |
+| `GET /api/activity` | `busy`, `here` (`speed`, `capability`, `evaluation` or null) and `other_helpers`: other Wattever helpers on this computer (ports 8713–8732) that are running a speed benchmark or a capability evaluation, with model, suite and progress. The guided benchmark stays disabled while anything runs |
+| `GET /api/evaluations/status` | Running set, its manifest, the current step, `set_ids` (every set of this start, in run order) and `position` (index of the running set) |
+| `POST /api/evaluations/start` | Connection fields as for capability starts, plus `profile`, `include_speed` and `include_capabilities` (both default true; at least one), an optional public `label`, and `model` or `models` (1..16 distinct IDs, one set each). Every set is planned, validated and saved as `queued` before the first runs. Returns `set_id` (the first) and `set_ids`. With `resume_set_id` and the same single model, runs only the unfinished steps |
+| `POST /api/evaluations/cancel` | Stops the current step and skips the remaining ones and any queued sets; they are saved as `cancelled` and can be resumed |
+| `POST /api/evaluations/group` | `benchmark_run_ids` and/or `capability_run_ids`: links results that were run separately into a `custom` set, tagging each file (speed files are backed up first). A result already in another set, or a file the helper cannot write, is refused before anything changes |
+| `GET /api/evaluations/<set-id>/export?include=speed,capability` | Bundle with the manifest and the public projections of the chosen result families: `speed`, `capability` or both |
+| `POST /api/evaluations/import` | Validates and saves a bundle: capability runs are re-scored as in capability import, speed runs pass the contribution validator, every result must carry the set tag. Importing speed and capability bundles of one set separately merges them into one manifest |
+
+Example start:
+
+```json
+{
+  "provider": "openai",
+  "endpoint_base_url": "http://127.0.0.1:8000/v1",
+  "models": ["<served-model-id>", "<another-model-id>"],
+  "profile": "quick",
+  "include_speed": true,
+  "include_capabilities": true,
+  "endpoint_reasoning_effort": "none",
+  "endpoint_inference_local": true,
+  "label": "M5 Ultra · oMLX · Qwen3.6-35B oQ4e",
+  "reproducibility": {"engine": "oMLX", "quantization": "oQ4e"}
+}
+```
+
+The profile sets each suite's question count, generation budget, repeats and sampling; `suite_id`, `sample_size`, `max_tokens`, `repeats`, `temperature`, `top_p`, `top_k` and `send_seed` in the body are ignored. While a set runs, other speed or capability starts return 409.
+
 ## Managed LM Studio configuration
 
 The default provider is `lmstudio`. `LMS_BASE_URL` selects its API (default `http://127.0.0.1:1234`). Explicit environment/configuration URLs remain unchanged; historical timings are not adjusted for connection-address differences. For example:

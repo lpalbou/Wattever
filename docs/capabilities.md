@@ -14,6 +14,73 @@ Use **Capabilities** to compare rule-scored task accuracy separately from throug
 | `mmlu-pro-test-chat-v1` | 12,032 | MMLU-Pro test split, 14 subjects and up to ten choices; zero-shot generated letters |
 | `mmlu-pro-balanced64-chat-v1` | 64 | Fixed category-balanced MMLU-Pro subset, four or five questions per subject; zero-shot generated letters |
 
+### Scoring v2 suites
+
+Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their original scores; v1 and v2 results are never paired.
+
+| Suite ID | Items | What it measures | Recommended settings |
+| --- | ---: | --- | --- |
+| `mmlu-pro-direct-v2` | 12,032 | All MMLU-Pro test questions with a single-letter answer and no chain of thought. Its size makes small paired differences between quantizations or engines of one model detectable. | reasoning `none`, `max_tokens` 4096 |
+| `mmlu-pro-direct-balanced1400-v2` | 1,400 | 100 questions per subject, for slower machines. Detects paired gaps of roughly 2–3 points. | reasoning `none`, `max_tokens` 4096 (models still work calculations out visibly; a 256-token budget cut off half the answers of Qwen3.8-Flash-Next) |
+| `ifeval-v2` | 541 | IFEval verifiable instructions. The headline is prompt-level strict accuracy; the summary also reports prompt-level loose and instruction-level strict/loose scores. | reasoning `none`, `max_tokens` 4096 |
+| `longctx-retrieval-v2` | 60 | Deterministic multi-needle retrieval at about 16k, 32k, 64k and 96k tokens (64k–380k characters). Each size has 5 single-code, 5 four-code and 5 three-vault prompts. | reasoning `none`, `max_tokens` 256; load at least 128k context |
+
+**How v2 grades:**
+- It scores only the visible final answer. Text up to the last `</think>`, an unterminated `<think>` block, and gpt-oss/harmony analysis channels are removed. A `reasoning_leak` flag records that this happened.
+- **Multiple-choice answers** are taken from the **last** answer statement anywhere in the reply. Recognised forms:
+  - an `Answer:` label, followed by the letter in any case, with optional Markdown, brackets or `<X>`;
+  - "the (correct) answer/option/choice is X";
+  - "Option X";
+  - a reply that is only a letter, or a letter followed by its option text ("B. Paris");
+  - `\boxed{X}`.
+
+  Outside an explicit `Answer:` label, only a capital letter counts, so the article "a" is never read as option A. The letter must be followed by punctuation or the end of the line, so "Answer: I believe…" is not read as option I. Hedges such as `B, C`, `(B) or (C)`, `B/C` or "B, but it could be C" are format failures, and so is a letter outside the item's choices.
+- **Numeric answers** use the last balanced `\boxed{}`, else the last `####` line, else the number right after the last "answer". Simple LaTeX wrappers (`\text`, `\textbf`), `$`, `**`, thousands separators, a leading `m+n=` and a trailing period are stripped. Nothing is evaluated symbolically.
+- Long-context answers must list every requested seven-digit code and no other seven-digit number, so dumping every candidate code doesn't pass. The summary records recall.
+- A `length` finish is always incorrect. Summaries add `reasoning_observed`, which counts answers that used reasoning tokens even when reasoning `none` was requested.
+
+**BFCL v4 (`bfcl-v4-ast600-v2`).** 600 single-turn entries from the Berkeley Function Calling Leaderboard:
+
+| Categories | Entries each |
+| --- | ---: |
+| simple, multiple, parallel, parallel-multiple | 100 |
+| live simple, live multiple, irrelevance, live irrelevance | 50 |
+
+- **Selection:** per-category SHA-256 rank, via `tools/build_bfcl_subset.py`.
+- **Request:** entries are sent as BFCL's native function-calling (FC) mode does it: the original messages, no system prompt, and the functions converted to OpenAI `tools` (`.` becomes `_` in names, plus the Python 3 hint).
+- **Grading:** the streamed `tool_calls` are graded with BFCL's own AST checker (`wattever/bfcl_ast.py`, vendored from gorilla commit `6ea57973`). Irrelevance passes only when no tool call is made.
+- **What a failure means:** a tool call written as text inside the answer counts as a failure, as in official FC mode. The summary's `tool_calls_in_text` counts these, so an engine whose tool parser is off is visible.
+- **Agreement with the official checker:** 4,800 generated outputs, zero disagreements.
+- **Comparing with the leaderboard:** compare per category with its per-category numbers. The 600-item total is not the leaderboard's overall score.
+
+**SuperGPQA hard (`supergpqa-hard600-v2`).**
+- 600 of the 7,050 hard questions, a population-proportional SHA-256 sample (`tools/build_supergpqa_hard.py`), asked with the official zero-shot prompt.
+- Published hard accuracy:
+
+| Model | Hard accuracy |
+| --- | ---: |
+| gpt-oss-20b | 45.2% |
+| Qwen3-235B-A22B | 40.3% |
+| QwQ-32B-preview | 34.1% |
+| Qwen2.5-32B-Instruct | 22.1% |
+
+- Wattever's letter extraction differs from the official one in a few edge cases. It reads lowercase answers and the last answer statement, and it rejects hedges such as "B or C". The official extractor instead picks the first letter of a hedge and maps bare option text to a letter.
+
+**IFEval port.** The IFEval checkers are a port of google-research `instruction_following_eval` at commit `e6890f85`. Wattever bundles no NLTK, which changes two things:
+- Sentence counting uses the official module's own rule-based splitter instead of the Punkt model.
+- Capital-word counting uses a regex tokenizer.
+
+Language detection uses vendored langdetect 1.0.9 with a fixed seed. A differential test against the official code agreed on every check of 8,115 synthetic responses, except two letter-frequency prompts whose "letter" is `#` or `!`. For those, the official code substitutes a random letter; Wattever counts the requested character.
+
+**Sampling.** Capability starts accept `top_k`, `min_p`, `presence_penalty` and `repetition_penalty`. They are sent and recorded in the evaluation fingerprint only when set. Otherwise each engine applies its own preset, so set them explicitly when comparing engines at temperatures above 0.
+
+**Comparisons.**
+- The paired test reports an exact two-sided McNemar p-value on first-repeat items that only one run answered correctly. A request that failed on one side counts as incorrect there.
+- Comparisons warn when coverage differs by more than one point, or when only one run shows reasoning tokens (one engine reasoned despite `none`).
+- The summary's `reasoning_observed` also counts answers whose billed completion tokens far exceed the visible text.
+- A run stops when its first three requests all fail, so a rejected setting (for example HTTP 400 for `none`) doesn't produce a run of errors.
+- Imported runs must reproduce every recorded score with identical types.
+
 The external test splits are bundled for offline use. GSM8K is pinned to upstream revision `3101c7d5072418e28b9008a6636bde82a006892c` under MIT. ARC uses the `ARC-V1-Feb2018` archive's Challenge test member under CC BY-SA 4.0. The loader checks each extracted file's exact SHA-256 and item count before registering a suite. Source links, hashes, archive member, attribution and licenses are in [dataset provenance](../corpora/capabilities/README.md). The archive ETag records source provenance; it is not the extracted file's cryptographic checksum.
 
 MMLU-Pro is pinned to dataset revision `b189ec765aa7ed75c8acfea42df31fdae71f97be`, whose dataset card declares MIT. Its bundled JSONL preserves question text, options, keys and subjects while excluding gold chain-of-thought explanations. The separate balanced 64 suite selects questions by stable ID and subject using seed `73129`; no answer or model result determines selection. It defaults to **Full suite**, which tests all 64 questions. Its subject weighting differs from the full 12,032-question test split. Subsampling that 64-question suite again does not preserve its guaranteed four-to-five questions per subject.
@@ -36,6 +103,32 @@ These are versioned Wattever chat adaptations. GSM8K uses a zero-shot final `###
 6. Open a saved result to explore its dashboard. Select category bars, outcomes or repeats to filter the question matrix, then select a cell to inspect the prompt, expected output and visible response. Select multiple results for configuration comparisons. Different evaluation keys indicate different experiments.
 
 Requested sampling is recorded, including temperature, optional top-p and reasoning effort. The seed always determines question selection. **Also send seed to the inference API** is off by default; with `send_seed: true`, it additionally requests `seed + repeat` for generation. Top-p defaults to omitted, and a blank temperature omits that parameter. The endpoint's determinism and effective settings are not independently verified. Repeats expose response variation on the same questions and do not create independent new questions. A provider can change its served weights or routing without changing its public alias; record any known changes as a new configuration.
+
+## Quick and full evaluations
+
+To evaluate a setup (one model on one engine and machine, with fixed settings), use **Benchmark this machine** on **System**, which also takes several models and can run speed only or capabilities only, or choose **Evaluation → Quick evaluation** or **Full evaluation** in **Capabilities** instead of a single suite. Wattever then runs, one after another:
+
+1. an optional speed benchmark of the same model and connection (one query; quick: 512, 5k, 20k and 80k tokens; full: 512 to 120k), saved in `results/runs/` like any benchmark;
+2. six capability suites, each saved in `results/capabilities/`.
+
+The profile sets question counts, budgets and sampling. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed, with larger budgets.
+
+| Suite | Quick, reasoning off | Quick, reasoning on | Full | Budget off / on |
+| --- | ---: | ---: | ---: | ---: |
+| IFEval | 200 | 200 | 541 | 4,096 / 16,384 |
+| MMLU-Pro balanced | 400 | 200 | 1,400 | 16,384 / 32,768 |
+| LongBench v2 (≤64k) | 191 (all) | 100 | 191 | 16,384 / 32,768 |
+| AIME 2025–2026 | 60 (all) | 60 | 60 (×2 with reasoning) | 16,384 / 40,960 |
+| BFCL v4 AST | 300 | 300 | 600 | 2,048 / 16,384 |
+| SuperGPQA hard | 200 | 100 | 200 | 16,384 / 32,768 |
+
+Subsets come from the seeded ranking, so every model answers the same questions, and a smaller subset is contained in a larger one: reasoning-on questions are a subset of reasoning-off questions, and quick questions are a subset of full ones. A full result can therefore be re-scored on the quick questions. Checked against seven full local runs, the quick subsets kept every model's rank on MMLU-Pro, AIME, BFCL and SuperGPQA. IFEval moved by 2 points on average (at most 5), so IFEval separates groups of models, not models within a few points. LongBench at 100 questions reordered models, so it runs in full when reasoning is off. A quick evaluation separates model tiers; use the full profile to rank models within about 3–5 points.
+
+BFCL measures single-turn function calling. It does not measure multi-step agentic work.
+
+Each result file carries an `evaluation_set` tag (set ID, profile and version, step, label). A manifest in `results/evaluations/<set-id>.json` lists the steps and their result IDs. The set and its scores appear under **Share → Evaluation sets**. A failed step does not stop the following suites. **Stop** cancels the current step and skips the remaining ones. **Resume** runs the unfinished steps after reconnecting the same endpoint; connection details are never saved. Results run separately can be linked afterwards: select them in Results and Capabilities, then choose **Group selected results into a set**.
+
+Load the model with the intended context before starting. Capability suites never load or unload models. A managed LM Studio speed sweep loads the model for each prompt size, so check the loaded context before the capability steps.
 
 ## Explore a result
 

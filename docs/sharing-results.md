@@ -17,6 +17,22 @@ For a linked machine comparison, contribute every member listed in `comparison_g
 
 To keep one entry per machine configuration, merge its benchmarks before contributing: tick them in Results and choose **Merge into one…**, or use the helper's [consolidation route](api.md). Publish the resulting single JSON file and remove the superseded source entries from the active catalog. Engine-specific results, settings and provenance remain inside the benchmark's sessions, `engine_groups` and source metadata. Consolidation preserves measurement rows and does not change the backend's concurrency behavior.
 
+## Share an evaluation set (speed, capabilities or both)
+
+An evaluation set keeps one setup's speed benchmark and capability suites together; see [quick and full evaluations](capabilities.md#quick-and-full-evaluations). In **Share → Evaluation sets**, open a set and choose **Download Speed**, **Download Capabilities** or **Download Both**. The bundle contains the set manifest, limited to the shared results, and the public export of each result. Endpoint URLs and credentials are excluded as for individual files; review labels and notes as usual.
+
+To exchange results directly between helpers, use **Import set bundle**. Capability results are re-scored, speed results are validated, and a speed bundle and a capability bundle of the same set are merged into one set.
+
+To contribute, split the bundle into files and open one pull request:
+
+```sh
+python tools/split_evaluation_bundle.py my-set-speed-capability.json
+python tools/validate_results.py results/evaluations/<set-id>.json results/runs/<id>.json results/capabilities/<id>.json
+git add results/evaluations/<set-id>.json results/runs/<id>.json results/capabilities/<id>.json
+```
+
+The split tool writes `results/evaluations/<set-id>.json`, `results/runs/<id>.json` and `results/capabilities/<id>.json`, and refuses to overwrite a different file with the same name. The validator checks that every result listed in a manifest is present and carries the set tag. To share only speed or only capabilities, export that part; the manifest then lists only those results. Each file also stands on its own: contributing a single benchmark or capability run follows the sections above.
+
 ## Open a model comparison
 
 Use `?compare=<benchmark-id>,<benchmark-id>#results` on a source-checkout helper or the hosted site to open two to eight catalog entries together. The link selects their shared model IDs, one concurrent client, both speculative-decoding modes, and separate prefill/decode charts for each model. Choose other metrics or query counts in Results. All referenced benchmark IDs must exist in that catalog; a link containing unknown IDs is ignored without fetching arbitrary resources.

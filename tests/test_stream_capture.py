@@ -140,6 +140,36 @@ class StreamCaptureTests(unittest.TestCase):
         self.assertTrue(value["timing_scope"]["reasoning_streamed"])
         self.assertIsNotNone(value["ttft_s"])
 
+    def test_speed_path_clamps_overcounted_reasoning_and_counts_all_generated_tokens(self):
+        # oMLX streaming re-tokenizes reasoning text and can report reasoning > completion.
+        value, _ = self.measure([choice({"reasoning_content": "The user says"}),
+                                 choice({"reasoning_content": " hi. This"}),
+                                 choice(finish_reason="length"), usage(8, 9)], capture_output=False)
+        self.assertEqual(value["completion_tokens"], 8)
+        self.assertEqual(value["reasoning_tokens"], 8)
+        self.assertEqual(value["decode_token_count"], 7)
+        self.assertIsNotNone(value["decode_tps"])
+        scope = value["timing_scope"]
+        self.assertEqual(scope["reasoning_tokens_reported"], 9)
+        self.assertEqual(scope["reasoning_token_count_source"], "server_usage_clamped_to_completion_tokens")
+        self.assertEqual(len(scope["usage_warnings"]), 1)
+
+    def test_capture_path_overcounted_reasoning_is_still_not_a_visible_answer(self):
+        value, _ = self.measure([choice({"reasoning_content": "thinking"}),
+                                 choice({"reasoning_content": " more"}),
+                                 choice(finish_reason="length"), usage(64, 65)])
+        self.assertEqual(value["reasoning_tokens"], 64)
+        self.assertEqual(value["output_text"], "")
+        self.assertFalse(value["output_capture"]["visible_answer_present"])
+        self.assertTrue(value["output_capture"]["reasoning_observed"])
+
+    def test_consistent_reasoning_usage_has_no_warning(self):
+        value, _ = self.measure([choice({"reasoning_content": "a"}), choice({"content": "b"}),
+                                 choice(finish_reason="stop"), usage(10, 3)], capture_output=False)
+        self.assertEqual(value["reasoning_tokens"], 3)
+        self.assertEqual(value["timing_scope"]["usage_warnings"], [])
+        self.assertEqual(value["timing_scope"]["reasoning_token_count_source"], "server_usage")
+
     def test_blank_stop_retains_zero_usage_and_missing_observation(self):
         value, _ = self.measure([choice({"role": "assistant", "content": ""}),
                                  choice(finish_reason="stop"), usage(0, 0)])

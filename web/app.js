@@ -1120,7 +1120,7 @@ async function init() {
   state.afterRunsListed = booted[1];
   try { await loadRuns(); } finally { booted[1](); }
   const hash = location.hash.slice(1);
-  if (!hash && browserMode()) showPanel("results", false);
+  if (!hash) showPanel(browserMode() ? "results" : "system", false);
   if (["summary", "run", "system", "results", "compare", "capabilities", "share"].includes(hash)) {
     showPanel(hash, false);
   }
@@ -4451,8 +4451,10 @@ if (typeof window !== "undefined") window.WatteverUI = {
   setBusy,
   api, connection:helperEndpointConfig, metadata:publicRunMetadata, config:collectConfig, browserMode, showPanel,
   telemetryMarkup,bindTelemetry,
+  env:()=>state.env,
   models:()=>state.env?.models || [],
   selectedModels:()=>[...state.models],
+  selectedBenchmarks:()=>[...state.compare],
   ready:()=>!state.providerNeedsConnection && (!genericHelper() || state.endpointSignature === helperConnectionSignature()),
 };
 init();

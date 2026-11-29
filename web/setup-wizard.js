@@ -1,0 +1,296 @@
+/* Guided benchmark: choose what to measure, connect a server, pick models, review, start.
+ * One evaluation set per model (speed, capabilities or both) runs on the helper's evaluation queue. */
+(function(root) {
+  'use strict';
+  const ui = root.WatteverUI;
+  if (!ui || ui.browserMode()) return;
+  const $ = selector => document.querySelector(selector);
+  const escape = value => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const post = (path, body) => ui.api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const STEPS = ['Measure', 'Connect', 'Models', 'Review'];
+  const WHAT = {
+    speed: {title:'Speed', text:'Prefill and decode speed across prompt lengths, one request at a time, with power where this machine can read it.'},
+    capabilities: {title:'Capabilities', text:'Six scored suites: instruction following, knowledge, long documents, maths, function calling and hard science.'},
+    both: {title:'Speed + capabilities', text:'Both, saved together as one evaluation per model, ready to share as one file.', badge:'Recommended'},
+  };
+  const PRESETS = [['LM Studio', 'http://127.0.0.1:1234/v1'], ['Ollama', 'http://127.0.0.1:11434/v1'], ['llama.cpp', 'http://127.0.0.1:8080/v1'],
+                   ['vLLM', 'http://127.0.0.1:8000/v1'], ['oMLX', 'http://127.0.0.1:8000/v1']];
+  const EFFORTS = [['none', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+  const MAX_MODELS = 16;
+  const state = {step:0, what:'both', profile:'quick', effort:'none', provider:'lmstudio', url:'', key:'', local:true,
+                 connection:null, models:[], chosen:new Set(), filter:'', label:'', profiles:null, busy:false, error:''};
+  let timer = null, activityTimer = null, busy = null;
+
+  const icon = {
+    speed:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4.5-6"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/></svg>',
+    capabilities:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4h6M10 4v5l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V4"/><path d="M7.5 15h9"/></svg>',
+    both:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/><path d="M6 14l2-3 1.5 2M16 15h2M16 11h2"/></svg>',
+    lmstudio:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    openai:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/></svg>',
+  };
+
+  const includeSpeed = () => state.what !== 'capabilities';
+  const includeCaps = () => state.what !== 'speed';
+  function plan() {
+    const profile = state.profiles?.[state.profile];
+    if (!profile) return {steps:[], questions:0, sizes:[]};
+    const steps = includeCaps() ? profile.plans[state.effort === 'none' ? 'none' : 'on'] : [];
+    return {steps, questions:steps.reduce((sum, step) => sum + step.questions * (step.repeats || 1), 0), sizes:includeSpeed() ? profile.speed_sizes : []};
+  }
+  const suiteTitle = id => root.WatteverCapabilityDashboard?.suiteTitle?.({id}) || id;
+  const tokens = n => n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
+  function machineName() {
+    const env = ui.env?.() || {};
+    return [env.gpu?.name, env.gpu?.compute_cap].filter(Boolean).join(' · ') || env.host?.cpu || 'This computer';
+  }
+  function connectionLabel() {
+    if (state.provider === 'lmstudio') return 'LM Studio on this computer';
+    return state.connection?.endpoint_label || state.url;
+  }
+
+  /* ---------- step views ---------- */
+  function tile(name, selected, title, text, extra = '') {
+    const tone = {speed:'speed', capabilities:'caps', both:'both', lmstudio:'lm', openai:'net'}[name] || '';
+    return `<button type="button" class="wiz-tile tone-${tone}" data-pick="${name}" aria-pressed="${selected}"><span class="wiz-tile-icon" aria-hidden="true">${icon[name] || ''}</span><span class="wiz-tile-body"><strong>${escape(title)}</strong><small>${escape(text)}</small>${extra}</span></button>`;
+  }
+  function viewMeasure() {
+    const quick = state.profiles?.quick, full = state.profiles?.full;
+    const count = name => {
+      const profile = state.profiles?.[name]; if (!profile) return '';
+      const steps = profile.plans[state.effort === 'none' ? 'none' : 'on'];
+      const n = steps.reduce((sum, step) => sum + step.questions * (step.repeats || 1), 0);
+      return [includeCaps() ? n.toLocaleString() + ' questions' : '', includeSpeed() ? profile.speed_sizes.length + ' prompt lengths' : ''].filter(Boolean).join(' · ');
+    };
+    return `<h3 class="wiz-q">What do you want to measure?</h3>
+      <div class="wiz-tiles three">${Object.entries(WHAT).map(([name, item]) => tile(name, state.what === name, item.title, item.text, item.badge ? `<em class="wiz-badge">${item.badge}</em>` : '')).join('')}</div>
+      <h3 class="wiz-q">How thorough?</h3>
+      <div class="wiz-seg" role="radiogroup" aria-label="Evaluation depth">
+        <button type="button" role="radio" data-profile="quick" aria-checked="${state.profile === 'quick'}"><strong>Quick</strong><small>${escape(count('quick'))}</small><small>${escape(quick?.description || '')}</small></button>
+        <button type="button" role="radio" data-profile="full" aria-checked="${state.profile === 'full'}"><strong>Full</strong><small>${escape(count('full'))}</small><small>${escape(full?.description || '')}</small></button>
+      </div>
+      ${includeCaps() ? `<h3 class="wiz-q">Reasoning</h3>
+      <div class="wiz-pills" role="radiogroup" aria-label="Reasoning effort">${EFFORTS.map(([value, label]) => `<button type="button" role="radio" data-effort="${value}" aria-checked="${state.effort === value}">${label}</button>`).join('')}</div>
+      <p class="hint">${state.effort === 'none' ? 'Answers directly. Fastest, and the fairest way to compare models.' : 'The model thinks before answering: larger answer budgets and recommended sampling are used. Expect several times longer runs.'}</p>` : ''}`;
+  }
+  function viewConnect() {
+    const status = state.connection ? `<p class="wiz-ok">✓ Connected · ${escape(connectionLabel())} · ${state.models.length} model${state.models.length === 1 ? '' : 's'}</p>` : '';
+    return `<h3 class="wiz-q">Where do your models run?</h3>
+      <div class="wiz-tiles two">${tile('lmstudio', state.provider === 'lmstudio', 'LM Studio on this computer', 'Wattever loads each model itself and records context, GPU placement and quantization.')}${tile('openai', state.provider === 'openai', 'OpenAI-compatible server', 'llama.cpp, Ollama, vLLM, oMLX, LM Studio as a server, or a cloud API.')}</div>
+      ${state.provider === 'openai' ? `<div class="wiz-form">
+        <label for="wiz-url">Server address</label>
+        <input id="wiz-url" type="url" placeholder="http://127.0.0.1:8080/v1" value="${escape(state.url)}" autocomplete="off" spellcheck="false">
+        <div class="wiz-presets">${PRESETS.map(([name, url]) => `<button type="button" class="chip-btn" data-url="${escape(url)}">${escape(name)}</button>`).join('')}</div>
+        <label for="wiz-key">API key <span class="dim">optional</span></label>
+        <input id="wiz-key" type="password" autocomplete="off" value="${escape(state.key)}" placeholder="Only if the server asks for one">
+        <p class="hint">The key stays in this helper's memory and is never written to results.</p>
+        <label class="wiz-check"><input type="checkbox" id="wiz-local" ${state.local ? 'checked' : ''}> The server runs on this computer <span class="dim">— power and hardware are recorded for it</span></label>
+      </div>` : ''}
+      <div class="wiz-connect-row"><button type="button" class="btn-sm" id="wiz-connect" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Connecting…' : state.connection ? 'Reconnect' : 'Connect'}</button>${status}</div>`;
+  }
+  function viewModels() {
+    const filter = state.filter.toLowerCase();
+    const shown = state.models.filter(model => !filter || model.id.toLowerCase().includes(filter));
+    return `<h3 class="wiz-q">Which models?</h3>
+      <div class="wiz-model-tools"><input id="wiz-filter" type="search" placeholder="Filter ${state.models.length} models" value="${escape(state.filter)}"><span class="dim">${state.chosen.size} selected · up to ${MAX_MODELS}</span></div>
+      <ul class="wiz-models" role="listbox" aria-multiselectable="true">${shown.map(model => {
+        const on = state.chosen.has(model.id);
+        const meta = [model.quantization, model.arch, model.max_context_length ? tokens(model.max_context_length) + ' ctx' : '', model.state].filter(Boolean).join(' · ');
+        return `<li><label class="wiz-model${on ? ' on' : ''}"><input type="checkbox" data-model="${escape(model.id)}" ${on ? 'checked' : ''}><span><strong>${escape(model.id)}</strong><small>${escape(meta)}</small></span></label></li>`;
+      }).join('') || '<li class="hint">No model matches.</li>'}</ul>
+      <p class="hint">Each model gets its own evaluation; they run one after another.</p>`;
+  }
+  function viewReview() {
+    const p = plan(), models = [...state.chosen];
+    const chips = [...(p.sizes.length ? [`Speed · ${p.sizes.map(tokens).join(' → ')} tokens`] : []),
+                   ...p.steps.map(step => `${suiteTitle(step.suite_id)} · ${step.questions}${step.repeats > 1 ? ' ×' + step.repeats : ''}`)];
+    const effort = EFFORTS.find(([value]) => value === state.effort)?.[1] || state.effort;
+    return `<h3 class="wiz-q">Ready to start</h3>
+      <dl class="wiz-summary">
+        <dt>Machine</dt><dd>${escape(machineName())}</dd>
+        <dt>Server</dt><dd>${escape(connectionLabel())}</dd>
+        <dt>Measure</dt><dd>${escape(WHAT[state.what].title)} · ${escape(state.profiles?.[state.profile]?.title || state.profile)}${includeCaps() ? ' · reasoning ' + escape(effort) : ''}</dd>
+        <dt>Models</dt><dd>${models.map(id => `<code>${escape(id)}</code>`).join(' ')}</dd>
+        <dt>Each model</dt><dd><div class="wiz-chips">${chips.map(text => `<span>${escape(text)}</span>`).join('')}</div>${p.questions ? `<small class="dim">${p.questions.toLocaleString()} scored answers per model</small>` : ''}</dd>
+      </dl>
+      <label for="wiz-label">Name this setup <span class="dim">public, shown with the results</span></label>
+      <input id="wiz-label" type="text" maxlength="160" value="${escape(state.label)}" placeholder="${escape(defaultLabel())}">
+      <p class="hint">Keep this computer awake and the server running. You can follow progress on System, stop at any time and resume later from Share.</p>`;
+  }
+  function defaultLabel() {
+    const env = ui.env?.() || {};
+    return [env.gpu?.name || env.host?.cpu, state.provider === 'lmstudio' ? 'LM Studio' : (state.connection?.endpoint_label || '')].filter(Boolean).join(' · ');
+  }
+
+  /* ---------- dialog ---------- */
+  function canAdvance() {
+    if (state.step === 1) return !!state.connection && state.models.length > 0;
+    if (state.step === 2) return state.chosen.size > 0 && state.chosen.size <= MAX_MODELS;
+    if (state.step === STEPS.length - 1) return !busy;
+    return true;
+  }
+  function render() {
+    const dialog = $('#wizard'); if (!dialog) return;
+    dialog.querySelector('.wiz-stepper').innerHTML = STEPS.map((name, index) =>
+      `<li class="${index < state.step ? 'done' : index === state.step ? 'current' : ''}"><span>${index < state.step ? '✓' : index + 1}</span>${name}</li>`).join('');
+    dialog.querySelector('.wiz-body').innerHTML = [viewMeasure, viewConnect, viewModels, viewReview][state.step]();
+    $('#wiz-back').hidden = state.step === 0;
+    const next = $('#wiz-next');
+    next.textContent = state.step === STEPS.length - 1 ? (state.busy ? 'Starting…' : 'Start benchmark') : 'Continue';
+    next.disabled = !canAdvance() || state.busy;
+    $('#wiz-error').textContent = state.error || (state.step === STEPS.length - 1 && busy ? busyText(busy) + ' Start when it finishes.' : '');
+    bind(dialog);
+  }
+  function bind(dialog) {
+    dialog.querySelectorAll('[data-pick]').forEach(button => button.addEventListener('click', () => {
+      const name = button.dataset.pick;
+      if (WHAT[name]) state.what = name;
+      else if (name !== state.provider) { state.provider = name; state.connection = null; state.models = []; state.chosen.clear(); }
+      state.error = ''; render();
+    }));
+    dialog.querySelectorAll('[data-profile]').forEach(button => button.addEventListener('click', () => { state.profile = button.dataset.profile; render(); }));
+    dialog.querySelectorAll('[data-effort]').forEach(button => button.addEventListener('click', () => { state.effort = button.dataset.effort; render(); }));
+    dialog.querySelectorAll('[data-url]').forEach(button => button.addEventListener('click', () => { state.url = button.dataset.url; state.local = true; state.connection = null; render(); $('#wiz-url')?.focus(); }));
+    const url = $('#wiz-url'); if (url) url.addEventListener('input', () => {
+      state.url = url.value.trim(); state.connection = null;
+      try { const host = new URL(state.url).hostname; state.local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host); $('#wiz-local').checked = state.local; } catch (_) { /* typing */ }
+      $('#wiz-next').disabled = true;
+    });
+    const key = $('#wiz-key'); if (key) key.addEventListener('input', () => { state.key = key.value.trim(); state.connection = null; $('#wiz-next').disabled = true; });
+    const local = $('#wiz-local'); if (local) local.addEventListener('change', () => { state.local = local.checked; });
+    $('#wiz-connect')?.addEventListener('click', connect);
+    const filter = $('#wiz-filter'); if (filter) filter.addEventListener('input', () => {
+      state.filter = filter.value; const at = filter.selectionStart; render(); const again = $('#wiz-filter'); again.focus(); again.setSelectionRange(at, at);
+    });
+    dialog.querySelectorAll('[data-model]').forEach(box => box.addEventListener('change', () => {
+      if (box.checked) state.chosen.add(box.dataset.model); else state.chosen.delete(box.dataset.model);
+      render();
+    }));
+    const label = $('#wiz-label'); if (label) label.addEventListener('input', () => { state.label = label.value; });
+  }
+  async function connect() {
+    state.busy = true; state.error = ''; render();
+    try {
+      if (state.provider === 'lmstudio') {
+        const env = await ui.api('/api/env?provider=lmstudio');
+        const models = (env.models || []).filter(model => model.type !== 'embeddings');
+        if (!models.length) throw new Error('LM Studio has no chat models downloaded, or it is not running.');
+        const identity = env.endpoint_identity || env.lms?.endpoint_identity || {id:'lmstudio', label:'LM Studio', source:'declared_provider'};
+        state.connection = {provider:'lmstudio', endpoint_identity:identity, endpoint_label:identity.label || 'LM Studio', endpoint_inference_local:true};
+        state.models = models;
+      } else {
+        if (!state.url) throw new Error('Enter the server address, for example http://127.0.0.1:8080/v1.');
+        const body = {provider:'openai', endpoint_base_url:state.url, ...(state.key ? {endpoint_api_key:state.key} : {})};
+        const found = await post('/api/endpoint/check', body);
+        const models = (Array.isArray(found) ? found : found.models || found.data || []).filter(model => model.type !== 'embeddings');
+        if (!models.length) throw new Error(found.error || 'The server answered but listed no models.');
+        const identity = found.endpoint_identity || found.provider?.identity || null;
+        state.connection = {...body, endpoint_identity:identity || undefined, endpoint_label:identity?.label || '', endpoint_inference_local:state.local};
+        state.models = models;
+        if (found.helper_lmstudio) state.error = 'This is the LM Studio on this computer. Choose "LM Studio on this computer" to let Wattever load models with recorded settings.';
+      }
+      const ids = new Set(state.models.map(model => model.id));
+      state.chosen = new Set([...state.chosen].filter(id => ids.has(id)));
+    } catch (error) {
+      state.connection = null; state.models = []; state.error = 'Connection failed: ' + error.message;
+    } finally { state.busy = false; render(); }
+  }
+  async function start() {
+    state.busy = true; state.error = ''; render();
+    try {
+      const env = ui.env?.() || {};
+      const {models, sizes, concurrency_levels, max_tokens, repeats, label, notes, endpoint_label, provider, ...defaults} = env.defaults || {};
+      const body = {...defaults, ...state.connection, endpoint_reasoning_effort:state.effort, profile:state.profile,
+                    include_speed:includeSpeed(), include_capabilities:includeCaps(), models:[...state.chosen],
+                    label:(state.label.trim() || defaultLabel()).slice(0, 160)};
+      const started = await post('/api/evaluations/start', body);
+      $('#wizard').close();
+      track(started.set_ids || [started.set_id]);
+    } catch (error) {
+      state.error = error.message;
+    } finally { state.busy = false; if ($('#wizard').open) render(); }
+  }
+  async function open(what) {
+    state.step = 0; state.error = '';
+    if (WHAT[what]) state.what = what;
+    if (!state.profiles) {
+      try { state.profiles = (await ui.api('/api/evaluations')).profiles || {}; } catch (error) { state.error = error.message; }
+    }
+    render();
+    $('#wizard').showModal();
+  }
+
+  /* ---------- progress on System ---------- */
+  function stepState(step) {
+    const status = step.status || 'pending';
+    return status === 'completed' ? 'done' : status === 'running' ? 'running' : ['error', 'cancelled', 'interrupted'].includes(status) ? 'failed' : 'pending';
+  }
+  function renderProgress(status) {
+    const card = $('#wizard-progress'); if (!card) return;
+    const set = status.evaluation_set;
+    if (!status.running && !set) { card.hidden = true; return; }
+    card.hidden = false;
+    const ids = status.set_ids || [], index = status.position ?? 0;
+    const steps = set?.steps || [];
+    const done = steps.filter(step => step.status === 'completed').length;
+    const current = steps.find(step => step.status === 'running');
+    const title = status.running ? `Benchmarking ${escape(set?.model || '')}` : `Finished · ${escape(set?.status || '')}`;
+    card.innerHTML = `<header><div><span class="eyebrow">${status.running ? 'RUNNING NOW' : 'LAST RUN'}${ids.length > 1 ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span><h3>${title}</h3></div>
+      <div class="btn-row">${status.running ? `<button type="button" class="btn-sm btn-danger" id="wizard-stop" ${status.cancelling ? 'disabled' : ''}>${status.cancelling ? 'Stopping…' : 'Stop'}</button>` : `<button type="button" class="btn-sm" id="wizard-open-share">Open in Share</button>`}</div></header>
+      <div class="progress"><div style="width:${steps.length ? Math.round(100 * done / steps.length) : 0}%"></div></div>
+      <ol class="wiz-track">${steps.map(step => `<li data-state="${stepState(step)}"><span></span>${escape(step.kind === 'speed' ? 'Speed' : suiteTitle(step.suite_id || step.step))}${step.result && Number.isFinite(step.result.accuracy) ? ` <b>${(100 * step.result.accuracy).toFixed(1)}%</b>` : ''}</li>`).join('')}</ol>
+      <p class="hint">${current ? 'Now: ' + escape(current.kind === 'speed' ? 'speed benchmark' : suiteTitle(current.suite_id)) + '. Live details are in ' + (current.kind === 'speed' ? 'Benchmarks' : 'Capabilities') + '.' : ''}</p>`;
+    $('#wizard-stop')?.addEventListener('click', async () => { await post('/api/evaluations/cancel', {}); poll(); });
+    $('#wizard-open-share')?.addEventListener('click', () => ui.showPanel('share'));
+  }
+  async function poll() {
+    try {
+      const status = await ui.api('/api/evaluations/status');
+      renderProgress(status);
+      clearTimeout(timer);
+      if (status.running) timer = setTimeout(poll, 3000);
+      else root.WatteverEvaluationSets?.refresh?.();
+    } catch (_) { clearTimeout(timer); timer = setTimeout(poll, 10000); }
+  }
+  function track() { clearTimeout(timer); poll(); refreshActivity(); }
+
+  /* ---------- one run at a time on this computer ---------- */
+  function busyText(activity) {
+    if (!activity?.busy) return '';
+    if (activity.here === 'evaluation') return 'A guided benchmark is running. Follow it below.';
+    if (activity.here) return `A ${activity.here === 'speed' ? 'speed benchmark' : 'capability evaluation'} is running in this helper.`;
+    const other = activity.other_helpers[0];
+    const what = other.kind === 'speed' ? 'a speed benchmark' : `${suiteTitle(other.suite_id)}${Number.isFinite(other.done) && other.total ? ` (${other.done}/${other.total})` : ''}`;
+    return `Another Wattever helper (port ${other.port}) is running ${what}${other.model ? ' on ' + other.model : ''}.`;
+  }
+  function renderActivity(activity) {
+    busy = activity?.busy ? activity : null;
+    document.querySelectorAll('[data-wizard]').forEach(button => {
+      button.disabled = !!busy;
+      button.title = busy ? 'Wait for the current run to finish: two runs at once would skew both measurements.' : '';
+    });
+    const note = $('#launch-busy');
+    if (note) { note.hidden = !busy; note.querySelector('span').textContent = busyText(activity) + ' New runs can start when it finishes; two at once would skew both measurements.'; }
+    if ($('#wizard')?.open && state.step === STEPS.length - 1) render();
+  }
+  async function refreshActivity() {
+    clearTimeout(activityTimer);
+    try { renderActivity(await ui.api('/api/activity')); } catch (_) { /* older helper: no activity route */ }
+    activityTimer = setTimeout(refreshActivity, 8000);
+  }
+
+  function init() {
+    const dialog = $('#wizard'); if (!dialog) return;
+    $('#wiz-back').addEventListener('click', () => { state.step = Math.max(0, state.step - 1); state.error = ''; render(); });
+    $('#wiz-next').addEventListener('click', () => {
+      if (!canAdvance()) return;
+      if (state.step === STEPS.length - 1) { start(); return; }
+      state.step += 1; state.error = state.step === 1 && state.connection ? '' : state.error; render();
+    });
+    $('#wiz-close').addEventListener('click', () => dialog.close());
+    document.querySelectorAll('[data-wizard]').forEach(button => button.addEventListener('click', () => { if (!busy) open(button.dataset.wizard); }));
+    poll();
+    refreshActivity();
+  }
+  root.WatteverWizard = {open, poll, plan:() => plan(), state};
+  init();
+})(window);
