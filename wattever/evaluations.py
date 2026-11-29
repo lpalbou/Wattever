@@ -22,7 +22,7 @@ from .privacy import public_projection
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETS_DIR = os.path.join(ROOT, "results", "evaluations")
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2
 SET_ID = re.compile(r"set-\d{8}-\d{6}-[0-9a-f]{8}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 KINDS = ("speed", "capability")
@@ -31,6 +31,8 @@ KINDS = ("speed", "capability")
 REASONING_SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "send_seed": True}
 SPEED_SIZES = {"quick": [512, 5000, 20000, 80000],
                "full": [512, 5000, 10000, 20000, 40000, 80000, 120000]}
+SPEED_CONCURRENCY = [1, 2]
+SPEED_REPEATS = {"quick": 1, "full": 2}
 # Per suite: (suite ID, questions with reasoning off, budget off, questions with reasoning on, budget on, repeats on).
 # 0 questions = the whole suite. Subsets come from the seeded ranking in capabilities.select_item_ids, so a
 # smaller subset is always contained in a larger one: reasoning-on quick items are a subset of reasoning-off items.
@@ -78,13 +80,13 @@ def plan(profile, reasoning_effort="none", include_speed=True, include_capabilit
     on = reasoning_on(reasoning_effort)
     steps = []
     if include_speed:
-        steps.append({"kind": "speed", "step": "speed", "sizes": list(SPEED_SIZES[profile]), "concurrency_levels": [1],
-                      "max_tokens": 256, "repeats": 1})
+        steps.append({"kind": "speed", "step": "speed", "sizes": list(SPEED_SIZES[profile]),
+                      "concurrency_levels": list(SPEED_CONCURRENCY), "max_tokens": 256, "repeats": SPEED_REPEATS[profile]})
     for suite_id, n_off, budget_off, n_on, budget_on, repeats_on in (PROFILES[profile]["suites"] if include_capabilities else ()):
         manifest = capabilities.suite_manifest(suite_id)
         total = len(manifest["tasks"])
         size = n_on if on else n_off
-        steps.append({"kind": "capability", "step": suite_id, "suite_id": suite_id, "sample_size": size,
+        steps.append({"kind": "capability", "step": suite_id, "suite_id": suite_id, "suite_name": manifest["name"], "sample_size": size,
                       "questions": min(size, total) if size else total, "max_tokens": budget_on if on else budget_off,
                       "repeats": repeats_on if on else 1})
     return steps
@@ -104,7 +106,8 @@ def _describe_profiles():
     out = {}
     for name, profile in PROFILES.items():
         out[name] = {"title": profile["title"], "description": profile["description"], "version": PROFILE_VERSION,
-                     "speed_sizes": SPEED_SIZES[name], "reasoning_sampling": REASONING_SAMPLING,
+                     "speed_sizes": SPEED_SIZES[name], "speed": plan(name, include_capabilities=False)[0],
+                     "reasoning_sampling": REASONING_SAMPLING,
                      "plans": {"none": plan(name, "none", False), "on": plan(name, "low", False)}}
     return out
 

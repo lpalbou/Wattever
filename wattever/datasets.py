@@ -40,7 +40,9 @@ LONGCTX_PER_TYPE = 5
 
 
 def _rows(filename, digest, count):
-    raw = (DATA / filename).read_bytes()
+    # Git checkouts and archive extractors may use CRLF on Windows. Pin and
+    # parse the same LF bytes so platform line endings cannot change a suite.
+    raw = (DATA / filename).read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Bundled %s failed its dataset checksum." % filename)
     # JSONL records use LF. Unicode separators inside valid JSON strings are
@@ -157,7 +159,7 @@ def _register_ifeval():
 
 def _longctx_tasks():
     """Deterministic multi-needle retrieval prompts over the bundled synthetic report."""
-    raw = (DATA.parent / "agentic-ai-oct2026.full.md").read_bytes()
+    raw = (DATA.parent / "agentic-ai-oct2026.full.md").read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(raw).hexdigest() != FILLER_SHA256:
         raise ValueError("Long-context filler failed its checksum.")
     paragraphs = [p.strip() for p in raw.decode("utf-8").split("\n\n") if len(p.strip()) > 80]

@@ -25,6 +25,9 @@ jobs:
       - run: node --check web/tables.js
       - run: node --check web/browser.js
       - run: node tests/test_ui.js
+      - run: node tests/test_setup_wizard.js
+      - run: node tests/test_loading.js
+      - run: node tests/test_setup_wizard_loading.js
       - run: node tests/test_model_metadata.js
       - run: node tests/test_transfer_ui.js
       - run: node tests/test_consolidation_ui.js

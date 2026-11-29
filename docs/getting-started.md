@@ -13,10 +13,12 @@ Download and extract the [Wattever 2.7.0 source archive](https://github.com/lpal
 
 The helper opens on **System**. Under **Benchmark this machine**, pick **Speed**, **Capabilities** or **Speed + capabilities** to open a four-step guide:
 
-1. **Measure:** what to measure, **Quick** or **Full** (question counts are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison).
+1. **Measure:** what to measure, **Quick** or **Full** (question counts, speed concurrency and repeats are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison). Both speed profiles test one query and two simultaneous queries at each prompt length. Quick measures each speed case once; Full measures it twice.
 2. **Connect:** **LM Studio on this computer** (Wattever loads each model itself) or an **OpenAI-compatible server** such as llama.cpp, Ollama, vLLM or oMLX. Presets fill the usual addresses; an API key is optional and never saved. Keep **The server runs on this computer** ticked only when it does, so power and hardware are attributed correctly.
 3. **Models:** tick up to 16 models; each gets its own evaluation and they run one after another.
-4. **Review:** check the plan, name the setup (the name is public) and start.
+4. **Review:** check the speed plan and the capability cards, name the setup (the name is public) and start. The proposed name includes the benchmark computer's detected GPUs, per-card VRAM, CPU and installed RAM. Identical GPU models with matching memory are grouped with their count; you can edit the name before starting.
+
+Startup, benchmark-option preparation and helper connections show loading feedback with elapsed time. Longer waits include guidance about the helper or inference server. The guide opens while its options are being read; conflicting controls stay disabled until the request finishes, while **Close** remains available.
 
 Progress appears on System with a **Stop** button; details stream in Benchmarks and Capabilities. Each model's speed benchmark and capability suites are saved as one evaluation set: **Share → Evaluation sets** downloads the speed results, the capability results or both, and **Resume** continues an interrupted set. The helper keeps the computer from sleeping while anything runs (the display can still turn off). See [quick and full evaluations](capabilities.md#quick-and-full-evaluations) for the question counts and what a quick result can and cannot separate.
 

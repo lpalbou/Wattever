@@ -178,11 +178,11 @@ Only one speed or capability run may execute at a time; conflicting starts/impor
 
 ## Evaluation set routes
 
-An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a single-query speed sweep, six capability suites, or both, one after another. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](capabilities.md#quick-and-full-evaluations).
+An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a speed sweep with concurrency levels 1 and 2, six capability suites, or both, one after another. Quick measures each speed case once; Full measures each twice. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](capabilities.md#quick-and-full-evaluations).
 
 | Route | Behavior |
 | --- | --- |
-| `GET /api/evaluations` | `profiles` (resolved plans for reasoning off and on, speed sizes), saved `sets` with each step's status and score, and the queue `status` |
+| `GET /api/evaluations` | `profiles` (resolved capability plans for reasoning off and on, `speed_sizes`, and a resolved `speed` step with `sizes`, `concurrency_levels`, `repeats` and `max_tokens`), saved `sets` with each step's status and score, and the queue `status` |
 | `GET /api/activity` | `busy`, `here` (`speed`, `capability`, `evaluation` or null) and `other_helpers`: other Wattever helpers on this computer (ports 8713–8732) that are running a speed benchmark or a capability evaluation, with model, suite and progress. The guided benchmark stays disabled while anything runs |
 | `GET /api/evaluations/status` | Running set, its manifest, the current step, `set_ids` (every set of this start, in run order) and `position` (index of the running set) |
 | `POST /api/evaluations/start` | Connection fields as for capability starts, plus `profile`, `include_speed` and `include_capabilities` (both default true; at least one), an optional public `label`, and `model` or `models` (1..16 distinct IDs, one set each). Every set is planned, validated and saved as `queued` before the first runs. Returns `set_id` (the first) and `set_ids`. With `resume_set_id` and the same single model, runs only the unfinished steps |

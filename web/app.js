@@ -643,6 +643,13 @@ async function connectHelperEndpoint() {
   setEngine("connecting");
   updatePlan();   // Start is not available while the connection is being made
   const listed = setBusy($("#model-list")?.closest?.(".card") || "#model-list", "Listing the engine's models…", 0);
+  const managed = !genericHelper();
+  const waiting = window.WatteverLoading?.start($("#helper-wait"), {
+    title: managed ? "Connecting to LM Studio…" : "Connecting to your server…",
+    detail: managed ? "Reading LM Studio’s model catalog and this computer’s hardware details." : "Contacting the server and checking its model list and connection details.",
+    slow: "Still waiting for the helper to finish the connection checks and return the model list.",
+    stalled: managed ? "This is taking longer than expected. Check that LM Studio is open and its local server is enabled in the Developer tab." : "This is taking longer than expected. Check that the server is running and the address is correct.",
+  });
   let openai = false, address = "";
   try {
     const config = helperEndpointConfig();
@@ -686,6 +693,7 @@ async function connectHelperEndpoint() {
       updatePlan();
     }
   } finally {
+    waiting?.stop();
     listed();
     button.disabled = false;
     // Superseded (the provider was changed meanwhile) or ended without an answer: nothing is connected.
@@ -1097,12 +1105,19 @@ async function init() {
   const reopenLmStudio = !browserMode() && localStorage.getItem(HELPER_PROVIDER_STORAGE) === "lmstudio";
   state.providerNeedsConnection = !browserMode();
   state.engine = {status: "off", label: "", models: 0, message: "", tone: ""};
+  const startup = window.WatteverLoading?.start($("#app-loading"), {
+    title: browserMode() ? "Opening your benchmark library…" : "Detecting this computer…",
+    detail: browserMode() ? "Reading saved settings and browser storage." : "Reading CPU, GPUs, memory and saved settings from the local helper.",
+    slow: browserMode() ? "Still reading browser storage. Large libraries can take a little longer." : "Still waiting for hardware detection. Hardware and driver checks can take several seconds.",
+    stalled: browserMode() ? "The browser is taking longer than expected to read your library. You can keep this page open while it finishes." : "Hardware detection is taking longer than expected. Keep the local Wattever helper running; this page will update when it answers.",
+  });
   const booted = [setBusy("#panel-run", "Reading this computer's hardware and your saved settings…", 0),
     setBusy($("#runs-list")?.closest?.(".card") || "#runs-list", "Loading your benchmarks…", 0)];
   try {
     state.env = await api(browserMode() ? "/api/env" : "/api/env?connect=0");
   } catch (e) {
     booted.forEach(clear => clear());
+    startup?.fail(e.message + " Refresh the page to try again.");
     $("#env-banners").innerHTML = banner("err", browserMode() ? "Browser application unavailable" : "Cannot reach the local server", esc(e.message));
     return;
   }
@@ -1118,7 +1133,13 @@ async function init() {
   booted[0]();
   renderMetricSeg();
   state.afterRunsListed = booted[1];
-  try { await loadRuns(); } finally { booted[1](); }
+  startup?.update({title:"Loading your benchmarks…", detail:"Reading the saved result list and selected measurements.",
+    slow:"Still reading saved results. Large benchmark files can take a little longer.",
+    stalled:"The result library is taking longer than expected to load. You can keep this page open while it finishes."});
+  try { await loadRuns(); }
+  catch (e) { startup?.fail(e.message + " Refresh the page to try again."); return; }
+  finally { booted[1](); }
+  startup?.stop();
   const hash = location.hash.slice(1);
   if (!hash) showPanel(browserMode() ? "results" : "system", false);
   if (["summary", "run", "system", "results", "compare", "capabilities", "share"].includes(hash)) {

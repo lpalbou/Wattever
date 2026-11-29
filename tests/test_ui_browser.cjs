@@ -81,13 +81,37 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     };
     await send('Runtime.enable');
     await send('Page.enable');
+    // Hold fixture requests to inspect pending states without contacting any real engine.
+    const {identifier:loadingScript} = await send('Page.addScriptToEvaluateOnNewDocument', {source:`
+      window.__holdNextRequest = path => {
+        const original = window.fetch;
+        window.fetch = async (input, options) => {
+          if (input !== path) return original(input, options);
+          window.fetch = original;
+          await new Promise(resolve => { window.__releaseRequest = resolve; });
+          return original(input, options);
+        };
+      };
+      const clock = performance.now.bind(performance);
+      window.__loadingClock = offset => Object.defineProperty(performance, 'now', {configurable:true, value:() => clock() + offset});
+      window.__holdNextRequest('/api/env?connect=0');
+    `});
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false});
     await send('Page.navigate', {url: `http://127.0.0.1:${port}`});
+    for (let attempt = 0; attempt < 100 && !await evaluate('!!window.__releaseRequest'); attempt++) await delay(50);
+    await check('!document.querySelector("#app-loading").hidden && document.querySelector("#app-loading .spinner").getBoundingClientRect().height>0 && !state.env', 'Startup feedback is visible on System while the hardware request is pending');
+    await evaluate('__loadingClock(9000)');
+    await delay(1100);
+    await check('document.querySelector("#app-loading").textContent.includes("Still waiting for hardware detection") && /\\d+ s elapsed/.test(document.querySelector("#app-loading").textContent)', 'Slow startup explains the pending hardware request and shows elapsed time');
+    await screenshot('startup-loading-desktop');
+    await evaluate('__loadingClock(0); __releaseRequest()');
     for (let attempt = 0; attempt < 100; attempt++) {
       if (await evaluate('typeof state !== "undefined" && !!state.env && !!document.querySelector("#run-detail h3")')) break;
       await delay(100);
     }
     await check('!!document.querySelector("#run-detail h3")', 'UI boots');
+    await check('document.querySelector("#app-loading").hidden', 'Startup feedback clears after the library loads');
+    await send('Page.removeScriptToEvaluateOnNewDocument', {identifier:loadingScript});
     // The page opens without contacting any inference engine: nothing is listed until Connect is clicked.
     await check('(async()=>{const asked=await(await fetch("/test/env-requests")).json();return asked.length===1 && asked[0].connect===false;})()', 'Opening the page asks for the environment without connecting to an engine');
     await check('state.engine.status==="off" && document.querySelector("#pill-lms span:last-child").textContent==="No engine connected" && !document.querySelector("#pill-lms .dot").classList.contains("on") && !document.querySelector("#pill-lms .dot").classList.contains("off")', 'The header says no engine is connected, without an error colour');
@@ -96,6 +120,40 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await check('!document.querySelector("[data-loading]") && !document.querySelector(".busy-veil") && !document.querySelector("#panel-run").inert', 'No loading veil remains once the page has its data');
     await check('document.querySelector("#run-condition-badges").textContent.trim()===""', 'No engine is named before one is connected: '+await evaluate('document.querySelector("#run-condition-badges").textContent'));
     await screenshot('not-connected-desktop');
+    await evaluate('__holdNextRequest("/api/evaluations"); WatteverWizard.open("both"); void 0');
+    await check('document.querySelector("#wizard").open && !document.querySelector("#wiz-wait").hidden && document.querySelector("#wiz-next").disabled', 'Wizard opens immediately while profiles are pending');
+    await screenshot('wizard-profiles-loading');
+    await evaluate('__releaseRequest()');
+    for (let attempt = 0; attempt < 200 && !await evaluate('!!WatteverWizard.state.profiles'); attempt++) await delay(100);
+    await check('document.querySelector("#wiz-wait").hidden && !document.querySelector("#wiz-next").disabled', 'Profile feedback clears and the wizard can continue');
+    await check('document.querySelector("[data-profile=quick]").textContent.includes("1 & 2 queries at a time") && document.querySelector("[data-profile=full]").textContent.includes("2 repeats per case")', 'Depth choices explain concurrent speed tests and Full repeats');
+    await screenshot('wizard-speed-profile-settings');
+    await evaluate('document.querySelector("#wiz-next").click(); __holdNextRequest("/api/env?provider=lmstudio"); document.querySelector("#wiz-connect").click(); __loadingClock(22000)');
+    await delay(1100);
+    await check('!document.querySelector("#wiz-wait").hidden && document.querySelector("#wiz-wait").textContent.includes("taking longer than expected") && document.querySelector("#wiz-back").disabled && document.querySelector("#wiz-connect").disabled && !document.querySelector("#wiz-close").disabled', 'A slow wizard connection explains the wait and prevents conflicting actions while Close stays available');
+    await screenshot('wizard-connection-slow-desktop');
+    await send('Emulation.setDeviceMetricsOverride', {width:390, height:844, deviceScaleFactor:1, mobile:true});
+    await check('document.querySelector("#wizard").scrollWidth<=document.querySelector("#wizard").clientWidth && document.querySelector("#wiz-wait").getBoundingClientRect().bottom<innerHeight', 'Connection feedback fits the mobile dialog');
+    await screenshot('wizard-connection-slow-mobile');
+    await evaluate('__loadingClock(0); __releaseRequest()');
+    for (let attempt = 0; attempt < 100 && !await evaluate('!WatteverWizard.state.busy'); attempt++) await delay(50);
+    await check('!!WatteverWizard.state.connection && document.querySelector("#wiz-wait").hidden && !document.querySelector("#wiz-next").disabled', 'Successful connection clears feedback and enables Continue');
+    await send('Emulation.setDeviceMetricsOverride', {width:1440, height:1000, deviceScaleFactor:1, mobile:false});
+    await evaluate('document.querySelector("#wiz-next").click(); document.querySelector("[data-model]").click(); document.querySelector("#wiz-next").click()');
+    await check('document.querySelector(".wiz-speed-plan").textContent.includes("1 & 2 queries at a time") && document.querySelector(".wiz-speed-plan").textContent.includes("8 measured tests per model") && document.querySelectorAll(".wiz-suite").length===6 && !document.querySelector(".wiz-cap-plan").textContent.includes("mmlu-pro-direct-balanced1400-v2")', 'Quick review shows the actual speed plan and human-readable suite cards');
+    await screenshot('wizard-review-quick-desktop');
+    await evaluate('WatteverWizard.state.profile="full"; WatteverWizard.state.step=2; document.querySelector("#wiz-next").click()');
+    await check('document.querySelector(".wiz-speed-plan").textContent.includes("28 measured tests per model") && document.querySelector(".wiz-repeat-badge").textContent==="2 repeats" && document.querySelector(".wiz-plan-note").textContent.includes("measured twice")', 'Full review shows two measured repeats at both concurrency levels');
+    await screenshot('wizard-review-full-desktop');
+    await evaluate('document.documentElement.dataset.theme="light"');
+    await screenshot('wizard-review-full-light');
+    await evaluate('document.documentElement.dataset.theme="dark"');
+    await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await evaluate('document.querySelector(".wiz-body").scrollTop=document.querySelector(".wiz-workload").offsetTop-document.querySelector(".wiz-body").offsetTop');
+    await check('document.querySelector("#wizard").scrollWidth<=document.querySelector("#wizard").clientWidth && document.querySelector(".wiz-body").scrollWidth<=document.querySelector(".wiz-body").clientWidth && document.querySelector("#wiz-next").getBoundingClientRect().bottom<innerHeight', 'Review cards fit mobile width and the Start button stays visible');
+    await screenshot('wizard-review-full-mobile');
+    await evaluate('document.querySelector("#wiz-close").click()');
+    await send('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     // LM Studio selected but not started: that is not "no models".
     await evaluate('fetch("/test/lmstudio-down",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true})}).then(()=>document.querySelector("#helper-connect").click())');
     for (let attempt = 0; attempt < 80 && !await evaluate('state.engine.status==="error"'); attempt++) await delay(50);

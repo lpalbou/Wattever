@@ -88,6 +88,10 @@ The [prefill scheduling study](../../docs/prefill-scheduling-and-concurrency.md)
 
 ## Task accuracy workflow
 
+For a guided evaluation, read `GET /api/evaluations` before starting and use its resolved `speed` plan and capability plans. Profile version 2 tests speed at concurrency levels 1 and 2, with one measured repeat per case for Quick and two for Full, warm-up enabled and 256 output tokens per query. The speed repeat count does not change capability-suite repeats. Resuming an evaluation set preserves its saved workload and profile version. See [Quick and full evaluations](../../docs/capabilities.md#quick-and-full-evaluations).
+
+The guide proposes a public setup name from the benchmark computer's complete GPU inventory, per-card VRAM, CPU and installed RAM; a GPU count does not verify execution placement. Review the name before sharing. Bundled question and filler checksums accept LF/CRLF line-ending differences, but changed content remains invalid; use an intact matching source archive rather than replacing pinned hashes. Startup and helper connection feedback report elapsed time and the pending request, without a server-reported completion percentage.
+
 Capability generation controls are separate from speed tests. Default to a 32,768-token total thinking-and-answer budget and no wall-clock deadline (`timeout_s: 0`); Stop still cancels. Observe loaded-context/provider limits and truncation before interpreting quality. A completed but empty final answer is a task/output-limit failure, not a transport error. Preserve historical audits; never invent lost finish reasons or silently retry failed items with a larger budget under the same evaluation identity.
 
 Connect in Benchmarks first; endpoint display name and opaque route ID are supplied automatically. Do not ask the user to invent an ID or label. Use `canonical_model_id` when a served alias is ambiguous. Record known quantization, engine/version, model revision, actual context/KV and reported MTP/reasoning. Public `model_configuration` distinguishes requested/reported/effective/unknown states, and `configuration_id` checks consistency, not weight authenticity or proof of execution.

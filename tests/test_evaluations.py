@@ -101,6 +101,8 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertNotIn("localhost", json.dumps(manifest))
         self.assertEqual(self.speed.configs[0]["models"], ["fixture-model"])
         self.assertEqual(self.speed.configs[0]["sizes"], evaluations.SPEED_SIZES["quick"])
+        self.assertEqual(self.speed.configs[0]["concurrency_levels"], [1, 2])
+        self.assertEqual(self.speed.configs[0]["repeats"], 1)
         speed = store.load(manifest["steps"][0]["run_id"])
         self.assertEqual(speed["evaluation_set"]["id"], set_id)
         self.assertEqual(speed["evaluation_set"]["step"], "speed")
@@ -137,6 +139,35 @@ class EvaluationSetTests(unittest.TestCase):
         _, caps = self.run_set(dict(self.base, profile="quick", include_speed=False))
         self.assertEqual({s["kind"] for s in caps["steps"]}, {"capability"})
         with self.assertRaises(ValueError): evaluations.plan("quick", "none", False, False)
+
+    def test_full_speed_queue_uses_two_repeats_and_two_query_concurrency(self):
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        set_id = queue.start(dict(self.base, profile="full", include_capabilities=False,
+                                  concurrency_levels=[99], repeats=99, max_tokens=999))
+        queue.thread.join(timeout=10)
+        self.assertFalse(queue.running)
+        manifest = evaluations.load_manifest(set_id)
+        self.assertEqual(manifest["status"], "completed")
+        self.assertEqual(manifest["profile_version"], 2)
+        cfg = self.speed.configs[0]
+        self.assertEqual(cfg["sizes"], [512, 5000, 10000, 20000, 40000, 80000, 120000])
+        self.assertEqual(cfg["concurrency_levels"], [1, 2])
+        self.assertEqual(cfg["repeats"], 2)
+        self.assertEqual(cfg["max_tokens"], 256)
+        self.assertTrue(cfg["warmup"])
+
+    def test_resuming_a_version_one_speed_step_keeps_its_original_workload(self):
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        manifest, _ = queue._prepare(dict(self.base, profile="full", include_capabilities=False), "fixture-model")
+        manifest["profile_version"] = 1
+        manifest["steps"][0].update(concurrency_levels=[1], repeats=1, status="error")
+        evaluations.save_manifest(manifest)
+        queue.start(dict(self.base, resume_set_id=manifest["id"]))
+        queue.thread.join(timeout=10)
+        self.assertFalse(queue.running)
+        self.assertEqual(self.speed.configs[0]["concurrency_levels"], [1])
+        self.assertEqual(self.speed.configs[0]["repeats"], 1)
+        self.assertEqual(evaluations.load_manifest(manifest["id"])["profile_version"], 1)
 
     def test_cancel_marks_queued_sets_cancelled(self):
         queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
@@ -271,6 +302,11 @@ class EvaluationApiTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/api/evaluations", timeout=120) as response:  # The first call registers the bundled suites.
             payload = json.load(response)
         self.assertEqual(set(payload["profiles"]), {"quick", "full"})
+        for name, repeats in (("quick", 1), ("full", 2)):
+            speed = payload["profiles"][name]["speed"]
+            self.assertEqual(speed["concurrency_levels"], [1, 2])
+            self.assertEqual(speed["repeats"], repeats)
+            self.assertEqual(speed["sizes"], payload["profiles"][name]["speed_sizes"])
         quick = payload["profiles"]["quick"]["plans"]["none"]
         self.assertEqual([step["suite_id"] for step in quick][:2], ["ifeval-v2", "mmlu-pro-direct-balanced1400-v2"])
         self.assertFalse(payload["status"]["running"])

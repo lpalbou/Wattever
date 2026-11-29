@@ -9,7 +9,7 @@
   const post = (path, body) => ui.api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   const STEPS = ['Measure', 'Connect', 'Models', 'Review'];
   const WHAT = {
-    speed: {title:'Speed', text:'Prefill and decode speed across prompt lengths, one request at a time, with power where this machine can read it.'},
+    speed: {title:'Speed', text:'Prefill and decode speed across prompt lengths, with one query and two queries together. Power is recorded where available.'},
     capabilities: {title:'Capabilities', text:'Six scored suites: instruction following, knowledge, long documents, maths, function calling and hard science.'},
     both: {title:'Speed + capabilities', text:'Both, saved together as one evaluation per model, ready to share as one file.', badge:'Recommended'},
   };
@@ -17,6 +17,14 @@
                    ['vLLM', 'http://127.0.0.1:8000/v1'], ['oMLX', 'http://127.0.0.1:8000/v1']];
   const EFFORTS = [['none', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
   const MAX_MODELS = 16;
+  const SUITES = {
+    'ifeval-v2': {name:'IFEval', subject:'Following instructions', tone:'instructions'},
+    'mmlu-pro-direct-balanced1400-v2': {name:'MMLU-Pro', subject:'Knowledge across 14 subjects', tone:'knowledge'},
+    'longbench-v2-le64k-v2': {name:'LongBench v2', subject:'Understanding long documents', tone:'documents'},
+    'aime-2025-2026-v2': {name:'AIME', subject:'Competition maths', tone:'maths'},
+    'bfcl-v4-ast600-v2': {name:'BFCL', subject:'Function calling', tone:'tools'},
+    'supergpqa-hard600-v2': {name:'SuperGPQA', subject:'Advanced knowledge', tone:'science'},
+  };
   const state = {step:0, what:'both', profile:'quick', effort:'none', provider:'lmstudio', url:'', key:'', local:true,
                  connection:null, models:[], chosen:new Set(), filter:'', label:'', profiles:null, busy:false, error:''};
   let timer = null, activityTimer = null, busy = null;
@@ -31,17 +39,45 @@
 
   const includeSpeed = () => state.what !== 'capabilities';
   const includeCaps = () => state.what !== 'speed';
+  function speedPlan(name = state.profile) {
+    const profile = state.profiles?.[name];
+    if (!profile) return null;
+    // Older helpers expose only speed_sizes. Describe their actual single-query plan.
+    return profile.speed || {sizes:profile.speed_sizes, concurrency_levels:[1], repeats:1, max_tokens:256};
+  }
+  const concurrencyText = speed => speed.concurrency_levels.length === 1
+    ? `${speed.concurrency_levels[0]} ${speed.concurrency_levels[0] === 1 ? 'query' : 'queries'} at a time`
+    : `${speed.concurrency_levels.join(' & ')} queries at a time`;
   function plan() {
     const profile = state.profiles?.[state.profile];
-    if (!profile) return {steps:[], questions:0, sizes:[]};
+    if (!profile) return {steps:[], questions:0, sizes:[], speed:null};
     const steps = includeCaps() ? profile.plans[state.effort === 'none' ? 'none' : 'on'] : [];
-    return {steps, questions:steps.reduce((sum, step) => sum + step.questions * (step.repeats || 1), 0), sizes:includeSpeed() ? profile.speed_sizes : []};
+    const speed = includeSpeed() ? speedPlan() : null;
+    return {steps, questions:steps.reduce((sum, step) => sum + step.questions * (step.repeats || 1), 0), sizes:speed?.sizes || [], speed};
   }
-  const suiteTitle = id => root.WatteverCapabilityDashboard?.suiteTitle?.({id}) || id;
+  const suiteTitle = id => SUITES[id]?.name || root.WatteverCapabilityDashboard?.suiteTitle?.({id}) || id;
   const tokens = n => n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
   function machineName() {
-    const env = ui.env?.() || {};
-    return [env.gpu?.name, env.gpu?.compute_cap].filter(Boolean).join(' · ') || env.host?.cpu || 'This computer';
+    const env = ui.env?.() || {}, hw = env.hardware || {};
+    const inventory = hw.gpus?.length ? hw.gpus : env.gpus?.length ? env.gpus : env.gpu?.name ? [env.gpu] : [];
+    const size = bytes => Number.isFinite(bytes) && bytes > 0 ? Number((bytes / 1073741824).toFixed(1)) + ' GiB' : '';
+    const groups = new Map();
+    for (const card of inventory) {
+      // Match sensors by index; two identical cards can have different capacities.
+      const index = card.sensor_index ?? card.index;
+      const sensor = (env.gpus || []).find(gpu => index != null && gpu.index === index) || {};
+      const legacy = inventory.length === 1 ? env.gpu || {} : {};
+      const memory = size(card.memory_bytes || (card.vram_total_mb ?? sensor.vram_total_mb ?? legacy.vram_total_mb) * 1048576);
+      const shared = (card.memory_architecture || sensor.memory_architecture || legacy.memory_architecture) === 'unified';
+      const name = String(card.name || 'GPU').replace(/^NVIDIA (?:GeForce\s+)?/, '');
+      const label = name + (memory ? ` (${memory} ${shared ? 'unified memory' : 'VRAM'})` : '');
+      groups.set(label, (groups.get(label) || 0) + 1);
+    }
+    const gpus = [...groups].map(([label, count]) => (count > 1 ? count + ' × ' : '') + label).join(' + ');
+    const cpu = String(hw.cpu?.name || env.host?.cpu || '').replace(/\(R\)|\(TM\)/gi, '')
+      .replace(/\s+CPU\b/i, '').replace(/\s+@\s+.*$/, '').replace(/\s+/g, ' ').trim();
+    const ram = size(hw.memory?.installed_capacity_bytes || hw.system?.memory_bytes || env.host?.ram_gb * 1073741824);
+    return [gpus, cpu, ram && ram + ' RAM'].filter(Boolean).join(' · ') || 'This computer';
   }
   function connectionLabel() {
     if (state.provider === 'lmstudio') return 'LM Studio on this computer';
@@ -59,14 +95,18 @@
       const profile = state.profiles?.[name]; if (!profile) return '';
       const steps = profile.plans[state.effort === 'none' ? 'none' : 'on'];
       const n = steps.reduce((sum, step) => sum + step.questions * (step.repeats || 1), 0);
-      return [includeCaps() ? n.toLocaleString() + ' questions' : '', includeSpeed() ? profile.speed_sizes.length + ' prompt lengths' : ''].filter(Boolean).join(' · ');
+      return [includeCaps() ? n.toLocaleString() + ' scored answers' : '', includeSpeed() ? speedPlan(name).sizes.length + ' prompt lengths' : ''].filter(Boolean).join(' · ');
+    };
+    const speedDetails = name => {
+      const speed = includeSpeed() && speedPlan(name);
+      return speed ? `<span class="wiz-profile-speed"><span>${escape(concurrencyText(speed))}</span><b>${speed.repeats} ${speed.repeats === 1 ? 'repeat' : 'repeats'} per case</b></span>` : '';
     };
     return `<h3 class="wiz-q">What do you want to measure?</h3>
       <div class="wiz-tiles three">${Object.entries(WHAT).map(([name, item]) => tile(name, state.what === name, item.title, item.text, item.badge ? `<em class="wiz-badge">${item.badge}</em>` : '')).join('')}</div>
       <h3 class="wiz-q">How thorough?</h3>
       <div class="wiz-seg" role="radiogroup" aria-label="Evaluation depth">
-        <button type="button" role="radio" data-profile="quick" aria-checked="${state.profile === 'quick'}"><strong>Quick</strong><small>${escape(count('quick'))}</small><small>${escape(quick?.description || '')}</small></button>
-        <button type="button" role="radio" data-profile="full" aria-checked="${state.profile === 'full'}"><strong>Full</strong><small>${escape(count('full'))}</small><small>${escape(full?.description || '')}</small></button>
+        <button type="button" role="radio" data-profile="quick" aria-checked="${state.profile === 'quick'}"><strong>Quick</strong><small>${escape(count('quick'))}</small>${speedDetails('quick')}<small>${includeCaps() ? escape(quick?.description || '') : 'A shorter speed check across four prompt lengths.'}</small></button>
+        <button type="button" role="radio" data-profile="full" aria-checked="${state.profile === 'full'}"><strong>Full</strong><small>${escape(count('full'))}</small>${speedDetails('full')}<small>${includeCaps() ? escape(full?.description || '') : 'A broader speed check across seven prompt lengths.'}</small></button>
       </div>
       ${includeCaps() ? `<h3 class="wiz-q">Reasoning</h3>
       <div class="wiz-pills" role="radiogroup" aria-label="Reasoning effort">${EFFORTS.map(([value, label]) => `<button type="button" role="radio" data-effort="${value}" aria-checked="${state.effort === value}">${label}</button>`).join('')}</div>
@@ -101,8 +141,18 @@
   }
   function viewReview() {
     const p = plan(), models = [...state.chosen];
-    const chips = [...(p.sizes.length ? [`Speed · ${p.sizes.map(tokens).join(' → ')} tokens`] : []),
-                   ...p.steps.map(step => `${suiteTitle(step.suite_id)} · ${step.questions}${step.repeats > 1 ? ' ×' + step.repeats : ''}`)];
+    const speed = p.speed;
+    const cases = speed ? speed.sizes.length * speed.concurrency_levels.length * speed.repeats : 0;
+    const workload = `${speed ? `<section class="wiz-speed-plan" aria-label="Speed tests per model">
+      <header><span class="wiz-plan-icon" aria-hidden="true">${icon.speed}</span><div><h4>Speed & throughput</h4><p>Response speed and combined throughput across prompt lengths.</p></div><span class="wiz-repeat-badge">${speed.repeats} ${speed.repeats === 1 ? 'repeat' : 'repeats'}</span></header>
+      <div class="wiz-speed-facts"><span><b>${escape(concurrencyText(speed))}</b></span><span>${cases} measured tests per model</span></div>
+      <p class="wiz-contexts">${speed.sizes.map(tokens).join(' → ')} tokens</p>
+      <p class="wiz-plan-note">${speed.repeats > 1 ? 'Each case is measured twice. ' : 'Each case is measured once. '}Warm-up first · up to ${speed.max_tokens} output tokens per query.</p>
+    </section>` : ''}${p.steps.length ? `<section class="wiz-cap-plan" aria-label="Capability tests per model"><header><h4>Capabilities</h4><span>${p.questions.toLocaleString()} scored answers per model</span></header>
+      <div class="wiz-suite-grid">${p.steps.map(step => {
+        const suite = SUITES[step.suite_id] || {name:step.suite_name || suiteTitle(step.suite_id), subject:'Capability evaluation', tone:'knowledge'};
+        return `<article class="wiz-suite" data-suite-tone="${suite.tone}"><h5>${escape(suite.name)}</h5><p>${escape(suite.subject)}</p><span><b>${step.questions.toLocaleString()}</b> questions${step.repeats > 1 ? ` · ${step.repeats} repeats` : ''}</span></article>`;
+      }).join('')}</div></section>` : ''}`;
     const effort = EFFORTS.find(([value]) => value === state.effort)?.[1] || state.effort;
     return `<h3 class="wiz-q">Ready to start</h3>
       <dl class="wiz-summary">
@@ -110,19 +160,19 @@
         <dt>Server</dt><dd>${escape(connectionLabel())}</dd>
         <dt>Measure</dt><dd>${escape(WHAT[state.what].title)} · ${escape(state.profiles?.[state.profile]?.title || state.profile)}${includeCaps() ? ' · reasoning ' + escape(effort) : ''}</dd>
         <dt>Models</dt><dd>${models.map(id => `<code>${escape(id)}</code>`).join(' ')}</dd>
-        <dt>Each model</dt><dd><div class="wiz-chips">${chips.map(text => `<span>${escape(text)}</span>`).join('')}</div>${p.questions ? `<small class="dim">${p.questions.toLocaleString()} scored answers per model</small>` : ''}</dd>
       </dl>
+      <div class="wiz-workload">${workload}</div>
       <label for="wiz-label">Name this setup <span class="dim">public, shown with the results</span></label>
       <input id="wiz-label" type="text" maxlength="160" value="${escape(state.label)}" placeholder="${escape(defaultLabel())}">
       <p class="hint">Keep this computer awake and the server running. You can follow progress on System, stop at any time and resume later from Share.</p>`;
   }
   function defaultLabel() {
-    const env = ui.env?.() || {};
-    return [env.gpu?.name || env.host?.cpu, state.provider === 'lmstudio' ? 'LM Studio' : (state.connection?.endpoint_label || '')].filter(Boolean).join(' · ');
+    return [machineName(), state.provider === 'lmstudio' ? 'LM Studio' : (state.connection?.endpoint_label || '')].filter(Boolean).join(' · ').slice(0, 160);
   }
 
   /* ---------- dialog ---------- */
   function canAdvance() {
+    if (state.busy || !state.profiles) return false;
     if (state.step === 1) return !!state.connection && state.models.length > 0;
     if (state.step === 2) return state.chosen.size > 0 && state.chosen.size <= MAX_MODELS;
     if (state.step === STEPS.length - 1) return !busy;
@@ -134,6 +184,9 @@
       `<li class="${index < state.step ? 'done' : index === state.step ? 'current' : ''}"><span>${index < state.step ? '✓' : index + 1}</span>${name}</li>`).join('');
     dialog.querySelector('.wiz-body').innerHTML = [viewMeasure, viewConnect, viewModels, viewReview][state.step]();
     $('#wiz-back').hidden = state.step === 0;
+    $('#wiz-back').disabled = state.busy;
+    dialog.querySelector('.wiz-body').setAttribute?.('aria-busy', String(state.busy));
+    dialog.querySelectorAll('.wiz-body button, .wiz-body input, .wiz-body select').forEach(control => { control.disabled = control.disabled || state.busy; });
     const next = $('#wiz-next');
     next.textContent = state.step === STEPS.length - 1 ? (state.busy ? 'Starting…' : 'Start benchmark') : 'Continue';
     next.disabled = !canAdvance() || state.busy;
@@ -168,7 +221,15 @@
     const label = $('#wiz-label'); if (label) label.addEventListener('input', () => { state.label = label.value; });
   }
   async function connect() {
+    if (state.busy) return;
     state.busy = true; state.error = ''; render();
+    const managed = state.provider === 'lmstudio';
+    const waiting = root.WatteverLoading?.start($('#wiz-wait'), {
+      title: managed ? 'Connecting to LM Studio…' : 'Connecting to your server…',
+      detail: managed ? 'Asking the local helper for LM Studio’s model catalog and this computer’s hardware details.' : 'Contacting the server and checking which language models it serves.',
+      slow: managed ? 'Still waiting for the helper to return the model catalog and hardware details. These checks can take several seconds.' : 'Still waiting for the server’s model list. The connection is being checked.',
+      stalled: managed ? 'This is taking longer than expected. Check that LM Studio is open and its local server is enabled in the Developer tab. This will update when it answers.' : 'This is taking longer than expected. Check the server is running and the address is correct. This will update when it answers.',
+    });
     try {
       if (state.provider === 'lmstudio') {
         const env = await ui.api('/api/env?provider=lmstudio');
@@ -192,10 +253,16 @@
       state.chosen = new Set([...state.chosen].filter(id => ids.has(id)));
     } catch (error) {
       state.connection = null; state.models = []; state.error = 'Connection failed: ' + error.message;
-    } finally { state.busy = false; render(); }
+    } finally { waiting?.stop(); state.busy = false; render(); }
   }
   async function start() {
+    if (state.busy) return;
     state.busy = true; state.error = ''; render();
+    const waiting = root.WatteverLoading?.start($('#wiz-wait'), {
+      title:'Preparing your benchmark…', detail:'Validating the selected models and building the evaluation queue.',
+      slow:'The helper is still preparing the evaluation queue. Progress will appear on System when it is ready.',
+      stalled:'Preparation is taking longer than expected. Keep the helper and model server running while it finishes.',
+    });
     try {
       const env = ui.env?.() || {};
       const {models, sizes, concurrency_levels, max_tokens, repeats, label, notes, endpoint_label, provider, ...defaults} = env.defaults || {};
@@ -207,16 +274,29 @@
       track(started.set_ids || [started.set_id]);
     } catch (error) {
       state.error = error.message;
-    } finally { state.busy = false; if ($('#wizard').open) render(); }
+    } finally { waiting?.stop(); state.busy = false; if ($('#wizard').open) render(); }
   }
   async function open(what) {
+    if (state.busy) { if (!$('#wizard').open) $('#wizard').showModal(); return; }
     state.step = 0; state.error = '';
     if (WHAT[what]) state.what = what;
+    state.busy = !state.profiles;
+    render();
+    if (!$('#wizard').open) $('#wizard').showModal();
     if (!state.profiles) {
-      try { state.profiles = (await ui.api('/api/evaluations')).profiles || {}; } catch (error) { state.error = error.message; }
+      const waiting = root.WatteverLoading?.start($('#wiz-wait'), {
+        title:'Preparing benchmark options…', detail:'Reading the Quick and Full profiles and their bundled question sets.',
+        slow:'Still reading benchmark profiles. The first request can take longer while question sets are validated.',
+        stalled:'The helper is taking longer than expected to prepare the profiles. Keep it running; the choices will appear when it answers.',
+      });
+      try {
+        const profiles = (await ui.api('/api/evaluations')).profiles;
+        if (!profiles?.quick || !profiles?.full) throw new Error('The helper returned no benchmark profiles. Close and reopen this setup to retry.');
+        state.profiles = profiles;
+      } catch (error) { state.error = error.message; }
+      finally { waiting?.stop(); state.busy = false; }
     }
     render();
-    $('#wizard').showModal();
   }
 
   /* ---------- progress on System ---------- */

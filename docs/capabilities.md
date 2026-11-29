@@ -108,8 +108,17 @@ Requested sampling is recorded, including temperature, optional top-p and reason
 
 To evaluate a setup (one model on one engine and machine, with fixed settings), use **Benchmark this machine** on **System**, which also takes several models and can run speed only or capabilities only, or choose **Evaluation → Quick evaluation** or **Full evaluation** in **Capabilities** instead of a single suite. Wattever then runs, one after another:
 
-1. an optional speed benchmark of the same model and connection (one query; quick: 512, 5k, 20k and 80k tokens; full: 512 to 120k), saved in `results/runs/` like any benchmark;
+1. an optional speed benchmark of the same model and connection, testing both one query and two simultaneous queries at every prompt length, saved in `results/runs/` like any benchmark;
 2. six capability suites, each saved in `results/capabilities/`.
+
+| Speed setting | Quick | Full |
+| --- | --- | --- |
+| Prompt lengths (tokens) | 512, 5k, 20k, 80k | 512, 5k, 10k, 20k, 40k, 80k, 120k |
+| Simultaneous queries | 1 and 2 | 1 and 2 |
+| Measured repeats per case | 1 | 2 |
+| Measured tests per model | 8 | 28 |
+
+Both profiles warm up before measurement and allow up to 256 output tokens per query. A concurrent test measures a batch of two queries. These speed settings use profile version 2; resumed sets retain the workload and version saved in their manifest. Capability-suite repeats follow the separate table below.
 
 The profile sets question counts, budgets and sampling. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed, with larger budgets.
 

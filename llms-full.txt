@@ -8,7 +8,7 @@
 - [Documentation index](docs/README.md): full guide map.
 - [Browser mode](docs/browser.md): hosted connection, measurement and storage limits.
 - [Sharing results](docs/sharing-results.md): shared catalog, contributions and continuing helper sessions.
-- [Getting started](docs/getting-started.md): provider choice, automatic endpoint identity, connection, manual model IDs and first run.
+- [Getting started](docs/getting-started.md): guided Quick/Full profiles, speed concurrency/repeats, hardware-based setup names, provider choice, connection and first run.
 - [Measurements](docs/measurements.md): batch and per-request timing definitions, workload selection, cache provenance, power boundaries, hardware and compute claims.
 - [Concurrency comparisons](docs/concurrency.md): request-count charts, throughput/latency tradeoffs, timing bars, failed/partial groups, placement conditions, matched-repeat scaling and energy.
 - [Prefill scheduling study](docs/prefill-scheduling-and-concurrency.md): measured scheduler/replica strategies on two RTX 5070 Ti cards, Q8 capacity, raw timing/power evidence and reproduction limits.
@@ -180,10 +180,12 @@ Download and extract the [Wattever 2.7.0 source archive](https://github.com/lpal
 
 The helper opens on **System**. Under **Benchmark this machine**, pick **Speed**, **Capabilities** or **Speed + capabilities** to open a four-step guide:
 
-1. **Measure:** what to measure, **Quick** or **Full** (question counts are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison).
+1. **Measure:** what to measure, **Quick** or **Full** (question counts, speed concurrency and repeats are shown), and, for capabilities, the reasoning effort (**Off** is fastest and the fairest comparison). Both speed profiles test one query and two simultaneous queries at each prompt length. Quick measures each speed case once; Full measures it twice.
 2. **Connect:** **LM Studio on this computer** (Wattever loads each model itself) or an **OpenAI-compatible server** such as llama.cpp, Ollama, vLLM or oMLX. Presets fill the usual addresses; an API key is optional and never saved. Keep **The server runs on this computer** ticked only when it does, so power and hardware are attributed correctly.
 3. **Models:** tick up to 16 models; each gets its own evaluation and they run one after another.
-4. **Review:** check the plan, name the setup (the name is public) and start.
+4. **Review:** check the speed plan and the capability cards, name the setup (the name is public) and start. The proposed name includes the benchmark computer's detected GPUs, per-card VRAM, CPU and installed RAM. Identical GPU models with matching memory are grouped with their count; you can edit the name before starting.
+
+Startup, benchmark-option preparation and helper connections show loading feedback with elapsed time. Longer waits include guidance about the helper or inference server. The guide opens while its options are being read; conflicting controls stay disabled until the request finishes, while **Close** remains available.
 
 Progress appears on System with a **Stop** button; details stream in Benchmarks and Capabilities. Each model's speed benchmark and capability suites are saved as one evaluation set: **Share → Evaluation sets** downloads the speed results, the capability results or both, and **Resume** continues an interrupted set. The helper keeps the computer from sleeping while anything runs (the display can still turn off). See [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations) for the question counts and what a quick result can and cannot separate.
 
@@ -597,8 +599,17 @@ Requested sampling is recorded, including temperature, optional top-p and reason
 
 To evaluate a setup (one model on one engine and machine, with fixed settings), use **Benchmark this machine** on **System**, which also takes several models and can run speed only or capabilities only, or choose **Evaluation → Quick evaluation** or **Full evaluation** in **Capabilities** instead of a single suite. Wattever then runs, one after another:
 
-1. an optional speed benchmark of the same model and connection (one query; quick: 512, 5k, 20k and 80k tokens; full: 512 to 120k), saved in `results/runs/` like any benchmark;
+1. an optional speed benchmark of the same model and connection, testing both one query and two simultaneous queries at every prompt length, saved in `results/runs/` like any benchmark;
 2. six capability suites, each saved in `results/capabilities/`.
+
+| Speed setting | Quick | Full |
+| --- | --- | --- |
+| Prompt lengths (tokens) | 512, 5k, 20k, 80k | 512, 5k, 10k, 20k, 40k, 80k, 120k |
+| Simultaneous queries | 1 and 2 | 1 and 2 |
+| Measured repeats per case | 1 | 2 |
+| Measured tests per model | 8 | 28 |
+
+Both profiles warm up before measurement and allow up to 256 output tokens per query. A concurrent test measures a batch of two queries. These speed settings use profile version 2; resumed sets retain the workload and version saved in their manifest. Capability-suite repeats follow the separate table below.
 
 The profile sets question counts, budgets and sampling. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed, with larger budgets.
 
@@ -5084,11 +5095,11 @@ Only one speed or capability run may execute at a time; conflicting starts/impor
 
 ## Evaluation set routes
 
-An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a single-query speed sweep, six capability suites, or both, one after another. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations).
+An evaluation set runs one model on one setup through a versioned profile, `quick` or `full`: a speed sweep with concurrency levels 1 and 2, six capability suites, or both, one after another. Quick measures each speed case once; Full measures each twice. Several models make one set each, run in order. The guided benchmark on System uses these routes. Each result keeps its own file and schema and carries a public `evaluation_set` tag; the manifest is saved in `results/evaluations/<set-id>.json`. See [quick and full evaluations](docs/capabilities.md#quick-and-full-evaluations).
 
 | Route | Behavior |
 | --- | --- |
-| `GET /api/evaluations` | `profiles` (resolved plans for reasoning off and on, speed sizes), saved `sets` with each step's status and score, and the queue `status` |
+| `GET /api/evaluations` | `profiles` (resolved capability plans for reasoning off and on, `speed_sizes`, and a resolved `speed` step with `sizes`, `concurrency_levels`, `repeats` and `max_tokens`), saved `sets` with each step's status and score, and the queue `status` |
 | `GET /api/activity` | `busy`, `here` (`speed`, `capability`, `evaluation` or null) and `other_helpers`: other Wattever helpers on this computer (ports 8713–8732) that are running a speed benchmark or a capability evaluation, with model, suite and progress. The guided benchmark stays disabled while anything runs |
 | `GET /api/evaluations/status` | Running set, its manifest, the current step, `set_ids` (every set of this start, in run order) and `position` (index of the running set) |
 | `POST /api/evaluations/start` | Connection fields as for capability starts, plus `profile`, `include_speed` and `include_capabilities` (both default true; at least one), an optional public `label`, and `model` or `models` (1..16 distinct IDs, one set each). Every set is planned, validated and saved as `queued` before the first runs. Returns `set_id` (the first) and `set_ids`. With `resume_set_id` and the same single model, runs only the unfinished steps |
@@ -5244,6 +5255,8 @@ Canonical source: [docs/troubleshooting.md](docs/troubleshooting.md)
 - **Windows: every request is about two seconds slow, or local requests fail behind a VPN or proxy:** use `http://127.0.0.1:PORT/v1` instead of `localhost`. Current helpers already redirect `localhost` to 127.0.0.1 when a server listens there and bypass system proxies for this computer and private addresses; restart an older helper. See [Windows notes](docs/getting-started.md#windows-notes).
 - **A long run stopped overnight:** the computer slept. The helper now keeps the system awake while a benchmark, evaluation or evaluation set runs; on an older helper set sleep to Never for the run. Resume the set from **Share → Evaluation sets**.
 - **No response from Wattever:** check the URL printed by its launcher and keep the server window open. The default starting port is 8713 but another available port may be selected. See [getting started](docs/getting-started.md).
+- **Startup or a helper connection takes a long time:** use the loading status and elapsed time to see which request is pending. Initial hardware discovery and question-set validation can take several seconds. Keep the helper running; for an LM Studio connection, also check that its local server is enabled. A request error replaces the loading state with a message. Hosted browser connection permissions are described separately in [browser mode](docs/browser.md).
+- **A bundled dataset or long-context filler fails its checksum:** use an intact copy from the matching Wattever source archive. The helper accepts LF and Windows CRLF text line endings while checking the same pinned content; other content changes are rejected. Restart the helper after updating its Python files, then reload the page. Keep checksum verification enabled so evaluations retain their pinned questions and prompts.
 - **Updated files but old UI or API:** finish active work, restart the helper and reload the page. `/api/version` includes a `build_id`; matching release numbers alone do not establish a matching build. The launcher preserves active speed/capability runs and can replace only an identified idle older helper. Use its printed URL; do not stop the model server to refresh Wattever.
 - **Browser disconnect / WinError 10053:** a closed or aborted browser connection does not establish a benchmark failure. The helper handles disconnects while sending headers/body; reconnect and inspect saved status/results before starting another run. Update/restart an idle helper if its request handler still prints a disconnect traceback.
 - **Capability parameter rejected:** select **Provider default** to omit unsupported `reasoning_effort`, or choose the token-limit field the endpoint supports. A changed request protocol is a distinct comparison. No visible answer after a short budget may mean hidden reasoning consumed it; inspect the run's usage/finish reason and adjust budgets fairly.
@@ -5324,6 +5337,9 @@ Canonical source: [CHANGELOG.md](CHANGELOG.md)
 
 ## 2.7.0 - 2026-11-29
 
+- Guided Quick and Full speed tests cover one query and two simultaneous queries at every prompt length; Full measures each speed case twice. Profile version 2 records these settings while resumed evaluations preserve their saved workload. The guide shows concurrency, repeats and measured test counts, with readable, color-coded capability cards.
+- Adds elapsed-time feedback for startup, benchmark-option preparation and helper connections, with guidance for longer waits. Setup names include every detected GPU, per-card VRAM, CPU and installed RAM; matching GPUs are grouped with their count.
+- Accepts LF and Windows CRLF line endings for bundled capability datasets and long-context filler while preserving checksum validation, generated prompts and suite fingerprints.
 - Adds **Benchmark this machine** to System, which is now the tab the helper opens on. Three choices (**Speed**, **Capabilities**, **Speed + capabilities**) open a four-step guide: what to measure, Quick or Full and the reasoning effort; where the models run (LM Studio on this computer, or an OpenAI-compatible server with presets for LM Studio, Ollama, llama.cpp, vLLM and oMLX and an optional key that is never saved); which models (up to 16, filterable); then a review with the plan and a public name for the setup. Progress shows on System, with each step's status and score and a **Stop** button. While this helper or another Wattever helper on the same computer is running anything, the choices are greyed out and say what is running, because two runs at once would skew both (`GET /api/activity`). Advanced controls stay in Benchmarks and Capabilities.
 - Runs several models in one start: `POST /api/evaluations/start` takes `models` (1..16) and creates one evaluation set per model, all validated and saved as `queued` before the first runs; `/api/evaluations/status` reports `set_ids` and `position`. **Stop** also cancels the queued sets, which can be resumed. Sets can now hold speed only (`include_capabilities: false`) or capabilities only (`include_speed: false`).
 - Keeps the computer awake while a benchmark, evaluation or evaluation set runs, on Windows (`SetThreadExecutionState`) and macOS (`caffeinate -i`). Only idle system sleep is prevented, and only while something runs. Previously the default sleep timer could suspend a multi-hour run.
