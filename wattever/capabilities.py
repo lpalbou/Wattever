@@ -687,7 +687,7 @@ class CapabilityRunner:
             return {"running":self.running,"run_id":(self.run or {}).get("id"),"live":live,
                     "run":self._summary(self.run) if self.run else None,"cancelling":self.cancel_event.is_set() and self.running}
 
-    def start(self,config,evaluation_set=None,checkpoint=None,context=None):
+    def start(self,config,evaluation_set=None,checkpoint=None,context=None,resume_from=None):
         with self._start_lock:
             if self.running: raise RuntimeError("A capability benchmark is already running.")
             if self._pending_worker and self._pending_worker.is_alive(): raise RuntimeError("A previous request worker is still active; check the inference endpoint before continuing.")
@@ -729,11 +729,18 @@ class CapabilityRunner:
             if evaluation_set is not None:
                 from .evaluations import validate_tag
                 run["evaluation_set"] = validate_tag(evaluation_set)  # Groups this run with the other suites and speed results of one setup.
-            run["summary"] = aggregate([],selected,cfg["repeats"])
+            if (resume_from and resume_from.get("status") in ("running","error","cancelled","interrupted")
+                    and resume_from.get("evaluation_set") == run.get("evaluation_set")
+                    and resume_from.get("configuration_id") == run["configuration_id"]
+                    and resume_from.get("protocol") == protocol):
+                run["results"] = [row for row in resume_from["results"] if row.get("status") == "ok"]
+                if run["results"]:
+                    run["resumed_from"] = {"run_id":resume_from["id"],"retained_answers":len(run["results"])}
+            run["summary"] = aggregate(run["results"],selected,cfg["repeats"])
             _save(run)
             with self._lock:
                 self.run,self.events,self._seq = run,[],0
-                self.live = {"phase":"starting","done":0,"total":len(tasks)*cfg["repeats"]}
+                self.live = {"phase":"starting","done":len(run["results"]),"total":len(tasks)*cfg["repeats"]}
             self.cancel_event.clear()
             self.thread = threading.Thread(target=self._run,args=(run,cfg,tasks,checkpoint,context),daemon=True)
             self.thread.start()
@@ -823,6 +830,7 @@ class CapabilityRunner:
         handle = None
         failed_deadline = False
         last_save = time.monotonic()
+        completed = {(row["item_id"],row["repeat"]) for row in run["results"]}
         try:
             if context:
                 self.live["phase"] = "preparing context"
@@ -831,6 +839,8 @@ class CapabilityRunner:
             self._telemetry_handle = handle
             for repeat in range(cfg["repeats"]):
                 for task in tasks:
+                    if (task["id"],repeat) in completed:
+                        continue
                     if checkpoint and not checkpoint(save=lambda: _save(run)):
                         self.cancel_event.set()
                     if self.cancel_event.is_set(): break

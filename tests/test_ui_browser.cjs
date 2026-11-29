@@ -158,6 +158,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       window.__guidedApi = WatteverUI.api;
       const suite = {kind:'capability', status:'running', suite_id:'ifeval-v2', run_id:'cap-test', done:35, total:200};
       window.__guided = {running:true, batch_id:'first', set_ids:['first','second','third'], position:0,
+        batch_models:['model-a','model-b','model-c'].map((model,i) => ({model,status:i ? 'queued' : 'running'})),
         evaluation_set:{id:'first', model:'model-a', steps:[suite]}, current_step:suite,
         progress:{model:{elapsed_s:123,remaining_s:456,done:35,total:200},batch:{elapsed_s:123,remaining_s:1200,done:35,total:600}}};
       WatteverUI.api = async (route, options) => {
@@ -178,6 +179,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         text.includes('2m 3s') && text.includes('~7m 36s') && text.includes('~20m 0s') &&
         document.querySelector('#machine-card').getBoundingClientRect().top > panel.getBoundingClientRect().bottom;
     })()`, 'Guided benchmark shows both clocks within its launch card, with space above hardware');
+    await evaluate('document.querySelector("#wizard-model-roster-toggle").click()');
+    await check('document.querySelector("#wizard-model-roster").open && document.querySelector("#wizard-model-roster-toggle").title.includes("3. model-c") && document.querySelector(".wiz-model-roster-list li[aria-current]").textContent.includes("model-a")', 'The batch info control lists the three models with the running model indicated');
+    await evaluate('document.querySelector("#wizard-model-roster-toggle").click()');
     await screenshot('wizard-batch-progress-desktop');
     await evaluate('document.querySelector("#wizard-pause").click()');
     await check('document.querySelector("#wizard-pause").textContent==="Resume" && document.querySelector("#wizard-progress").textContent.includes("Elapsed time is frozen")', 'Pause offers Resume and explains the stopped clock');
@@ -186,6 +190,28 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await screenshot('wizard-batch-paused-mobile');
     await evaluate('document.querySelector("#wizard-pause").click()');
     await check('document.querySelector("#wizard-pause").textContent==="Pause"', 'Resume restores the running controls');
+    await evaluate(`(async () => {
+      const ids = ['resumed-first','resumed-second','resumed-third'];
+      const speed = {kind:'speed', status:'completed', run_id:'resumed-speed', sizes:[512,5000], concurrency_levels:[1], repeats:1};
+      const caps = {...__guided.current_step, status:'completed', questions:200, repeats:1};
+      const last = {...caps, status:'running', suite_id:'supergpqa-hard600-v2', run_id:'last-caps', done:0};
+      const current = {id:ids[0],model:'saved-model',status:'running',steps:[speed,caps,last]};
+      const sets = [current,...ids.slice(1).map((id, i) => ({id,model:'queued-model-' + i,status:'queued',steps:[
+        {...speed,status:'pending',run_id:null,concurrency_levels:[1,2]}, {...caps,status:'pending',run_id:null}]}))];
+      const status = {...__guided, batch_models:undefined, set_ids:ids, set_id:ids[0], evaluation_set:current, current_step:last};
+      status.progress = structuredClone(status.progress);
+      status.progress.batch.remaining_s = null;
+      WatteverUI.api = async (route, options) => {
+        if (route === '/api/evaluations/status') return structuredClone(status);
+        if (route === '/api/evaluations') return {sets};
+        if (route === '/api/runs/resumed-speed') return {created_at:'2026-11-29T11:00:00Z',finished_at:'2026-11-29T11:01:00Z'};
+        if (route === '/api/capabilities/runs') return {runs:[{id:caps.run_id,created_at:'2026-11-29T11:00:00Z',finished_at:'2026-11-29T11:06:40Z',summary:{attempts:200}}]};
+        return __guidedApi(route, options);
+      };
+      await WatteverWizard.poll();
+    })()`);
+    for (let attempt = 0; attempt < 30 && !await evaluate('!!document.querySelector("#wizard-model-roster-toggle")'); attempt++) await delay(50);
+    await check('document.querySelector(".wiz-clock + .wiz-clock").textContent.includes("~24m 56s") && document.querySelector("#wizard-model-roster-toggle").title.includes("3. queued-model-1")', 'An existing resumed helper uses saved speed and suite timings and each queued model’s own plan');
     await evaluate(`(async () => {
       const started = new Date(Date.now() - 180000).toISOString();
       const ready = new Date(Date.now() - 120000).toISOString();
@@ -936,8 +962,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(await evaluate(settings), JSON.stringify(['777','333','4096','off',false,false,false,'512','2']), 'Connect keeps the saved settings and what was typed before it');
     await check('[...state.models].join()==="model-b" && !document.querySelector("#start-btn").disabled', 'Connect ticks the models of the saved form, not the defaults: '+await evaluate('[...state.models].join()'));
     // Start follows the connection: off while connecting, off after a failed reconnect, and nothing stale is offered.
-    await evaluate('document.querySelector("#helper-connect").click()');
-    await check('state.engine.status==="connecting" && document.querySelector("#start-btn").disabled', 'Start is unavailable while a connection is being made');
+    await check('(() => { document.querySelector("#helper-connect").click(); return state.engine.status==="connecting" && document.querySelector("#start-btn").disabled; })()', 'Start is unavailable while a connection is being made');
     for (let attempt = 0; attempt < 100 && !await evaluate('state.engine.status==="on"'); attempt++) await delay(50);
     await evaluate('fetch("/test/lmstudio-down",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true})}).then(()=>document.querySelector("#helper-connect").click())');
     for (let attempt = 0; attempt < 100 && !await evaluate('state.engine.status==="error"'); attempt++) await delay(50);

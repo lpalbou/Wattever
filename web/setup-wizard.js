@@ -367,6 +367,47 @@
               remaining_s:modelETA != null && futureETA != null ? modelETA + futureETA : null},
     };
   }
+  let archivedBatch;
+  async function loadArchivedBatch(ids) {
+    const [sets, capabilities] = await Promise.all([
+      ui.api('/api/evaluations').then(data => ids.map(id => (data.sets || []).find(set => set.id === id))),
+      ui.api('/api/capabilities/runs').then(data => data.runs || []).catch(() => []),
+    ]);
+    const speed = sets.flatMap(set => set?.steps || []).find(step => step.kind === 'speed' && step.status === 'completed' && step.run_id);
+    const speedRun = speed ? await ui.api('/api/runs/' + encodeURIComponent(speed.run_id)).catch(() => null) : null;
+    return {sets, capabilities:new Map(capabilities.map(run => [run.id, run])), speed, speedRun};
+  }
+  function applyArchivedBatch(status, archive) {
+    const sets = archive.sets.map(set => set && set.id === status.evaluation_set?.id ? status.evaluation_set : set);
+    status.batch_models = sets.map((set, index) => ({set_id:status.set_ids[index], model:set?.model, status:set?.status}));
+    if (!status.progress?.batch || Number.isFinite(status.progress.batch.remaining_s) || status.cancelling) return;
+    const rates = new Map();
+    const record = (key, run, count) => {
+      const seconds = (Date.parse(run?.finished_at) - Date.parse(run?.created_at)) / 1000;
+      if (!(seconds > 0 && count > 0)) return;
+      const [time, units] = rates.get(key) || [0, 0];
+      rates.set(key, [time + seconds, units + count]);
+    };
+    if (archive.speedRun) record('speed', archive.speedRun, stepUnits(archive.speed));
+    for (const step of sets.flatMap(set => set?.steps || [])) {
+      if (step.kind !== 'capability' || step.status !== 'completed') continue;
+      const run = archive.capabilities.get(step.run_id);
+      const count = (run?.summary?.attempts || stepUnits(step)) - (step.retained_answers || 0);
+      record(step.suite_id, run, count);
+      record('capability', run, count);
+    }
+    let remaining = status.progress.model?.remaining_s;
+    if (!Number.isFinite(remaining)) return;
+    for (const set of sets.slice((status.position ?? 0) + 1)) {
+      if (!set) return;
+      for (const step of set.steps.filter(step => !settled(step))) {
+        const rate = rates.get(step.suite_id) || rates.get(step.kind);
+        if (!rate) return;
+        remaining += stepUnits(step) * rate[0] / rate[1];
+      }
+    }
+    status.progress.batch.remaining_s = remaining;
+  }
   let controlPending = false, controlError = '', progressStatus, pollGeneration = 0;
   function timingCard(title, metrics, status) {
     const elapsed = Number.isFinite(metrics?.elapsed_s)
@@ -378,6 +419,19 @@
       <div><dt>Elapsed</dt><dd>${elapsed}</dd></div>
       <div><dt>Estimated time left</dt><dd>${eta}</dd></div>
       </dl><div class="progress" role="progressbar" aria-label="${title} progress" aria-valuenow="${Math.round(100 * fraction)}"><div style="width:${100 * fraction}%"></div></div></div>`;
+  }
+  function modelList(status, wasOpen) {
+    const models = status.batch_models || [];
+    if (!models.some(item => item.model)) return '';
+    const names = models.map((item, i) => `${i + 1}. ${item.model || 'Model name unavailable'}`);
+    return `<details class="wiz-model-roster" id="wizard-model-roster"${wasOpen ? ' open' : ''}>
+      <summary id="wizard-model-roster-toggle" aria-label="Models in this batch" title="${escape(names.join('\n'))}">i</summary>
+      <div class="wiz-model-roster-list"><strong>Models in this batch</strong><ol>${models.map((item, i) => {
+        const active = status.running && i === status.position;
+        const labels = {completed:'Completed',partial:'Finished with errors',cancelled:'Stopped',queued:'Queued'};
+        const label = active ? (status.paused ? 'Paused' : 'In progress') : labels[item.status] || (i < status.position ? 'Finished' : '');
+        return `<li${active ? ' aria-current="step"' : ''}><span>${escape(item.model || 'Model name unavailable')}</span>${label ? `<small>${label}</small>` : ''}</li>`;
+      }).join('')}</ol></div></details>`;
   }
   function renderProgress(status) {
     const card = $('#wizard-progress'); if (!card) return;
@@ -398,7 +452,8 @@
     const disabled = controlPending || status.cancelling ? 'disabled' : '';
     const canResume = status.paused || status.pausing;
     const showTimings = status.progress || status.running;
-    card.innerHTML = `<header><div><span class="eyebrow" role="status">${phase}${ids.length ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span><h3>${title}</h3></div>
+    const roster = modelList(status, $('#wizard-model-roster')?.open);
+    card.innerHTML = `<header><div><div class="wiz-batch-heading"><span class="eyebrow" role="status">${phase}${ids.length ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span>${roster}</div><h3>${title}</h3></div>
       <div class="btn-row">${status.running ? `${status.batch_id ? `<button type="button" class="btn-sm" id="wizard-pause" ${disabled}>${status.paused ? 'Resume' : status.pausing ? 'Keep running' : 'Pause'}</button>` : ''}
         <button type="button" class="btn-sm btn-danger" id="wizard-stop" ${disabled}>${status.cancelling ? 'Stopping…' : 'Stop'}</button>` : `<button type="button" class="btn-sm" id="wizard-open-share">Open in Share</button>`}</div></header>
       ${controlError ? `<p class="wiz-error" role="alert">${escape(controlError)}</p>` : ''}
@@ -429,10 +484,21 @@
       const status = await ui.api('/api/evaluations/status');
       if (!status.progress && status.running) await legacyProgress(status);
       if (generation !== pollGeneration) return;
+      let archive;
+      if (status.running && !status.batch_models && status.set_ids?.length) {
+        const key = status.set_ids.join(',');
+        if (archivedBatch?.key !== key) archivedBatch = {key, promise:loadArchivedBatch(status.set_ids)};
+        archive = archivedBatch;
+        if (archive.data) applyArchivedBatch(status, archive.data);
+      }
       if (progressStatus?.set_ids?.[0] !== status.set_ids?.[0]) controlError = '';
       const wasRunning = progressStatus?.running;
       progressStatus = status;
       renderProgress(status);
+      if (archive && !archive.data) archive.promise.then(data => {
+        archive.data = data;
+        if (generation === pollGeneration) { applyArchivedBatch(status, data); renderProgress(status); }
+      }).catch(() => { if (archivedBatch === archive) archivedBatch = null; });
       if (wasRunning && !status.running) {
         root.WatteverEvaluationSets?.refresh?.();
         refreshActivity();

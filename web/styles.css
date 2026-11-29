@@ -1620,6 +1620,14 @@ svg.has-focus .chart-series:not(.is-focus) { opacity: .25; }
 #launch-card:not([data-guided-active="true"]) .wizard-progress:not([hidden]) { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
 .wizard-progress header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px; }
 .wizard-progress h3 { margin: 4px 0 12px; font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+.wiz-batch-heading { position: relative; display: flex; align-items: center; gap: 8px; }
+.wiz-model-roster summary { list-style: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; color: var(--accent); font-size: 11px; font-weight: 700; cursor: pointer; }
+.wiz-model-roster summary::-webkit-details-marker { display: none; }
+.wiz-model-roster-list { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 2; min-width: 220px; max-width: min(360px, 82vw); padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 8px 24px #0004; }
+.wiz-model-roster-list ol { margin: 6px 0 0; padding-inline-start: 20px; }
+.wiz-model-roster-list li { margin: 5px 0; font-size: 13px; overflow-wrap: anywhere; }
+.wiz-model-roster-list small { display: block; color: var(--text-muted); }
+.wiz-model-roster-list [aria-current] { color: var(--accent); }
 .wiz-clocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .wiz-clock { --clock-color: var(--accent); background: var(--surface-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--clock-color); border-radius: 10px; padding: 12px 14px; }
 .wiz-clock + .wiz-clock { --clock-color: var(--tone-caps, #a99aff); }

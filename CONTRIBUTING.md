@@ -4,6 +4,16 @@ Share benchmark results by opening a pull request with one JSON file in `results
 
 Capability contributions use individual `results/capabilities/<id>.json` files. Preserve full public audit answers, scorer decisions, suite/protocol/subset fingerprints and public configuration identities. Review prompts/expected answers and generated text before sharing. The helper's import independently re-scores and checks consistency; fingerprints do not authenticate execution. Keep dataset licenses/attribution and distinguish Wattever chat adaptations from official benchmark harnesses. See [capability evaluation](docs/capabilities.md).
 
+## Changes to benchmark protocols
+
+Use the benchmark authors’ dataset, prompts, evaluation process and grader wherever possible, and pin their revisions. Document adaptations such as smaller question sets or different generation settings so readers can reproduce the experiment.
+
+For a proposed grading change, run both graders on the same saved responses. Compare item-level decisions against independently adjudicated answers, with the answer key hidden during extraction review. Report corrected grades, newly introduced errors and coverage. Include representative outputs beyond the examples that motivated the change. For a generation change, use matched questions and settings to isolate the change and report its effect separately.
+
+Adopt a departure from the reference when the evidence demonstrates an improvement in the declared metric. Version adopted changes, retain original grades and record the evidence for the decision. Apply the same scoring revision when regrading results from different machines. A new generation protocol requires new inference.
+
+## Software checks
+
 For code changes, preserve old result readability, distinguish measured values from estimates, and document changes in measurement semantics. Wattever uses the Python standard library and local browser assets. See [architecture](docs/architecture.md), [API](docs/api.md), [changelog](CHANGELOG.md), and [security](SECURITY.md).
 
 Run the software checks applicable to your change:

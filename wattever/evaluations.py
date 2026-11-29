@@ -512,6 +512,8 @@ class EvaluationQueue:
             return {"running": self.running, "set_id": (self.manifest or {}).get("id"), "current_step": current,
                     "evaluation_set": manifest, "cancelling": self.cancel_event.is_set() and self.running,
                     "set_ids": ids, "position": position, "batch_id": ids[0] if ids else None,
+                    "batch_models": [{"set_id": item["id"], "model": item.get("model"), "status": item["status"]}
+                                     for item, _ in self.queue],
                     "pausing": self.pause_requested and self.paused_at is None, "paused": self.paused_at is not None,
                     "progress": self._progress(now, current)}
 
@@ -531,7 +533,17 @@ class EvaluationQueue:
 
     @staticmethod
     def _result_fields(step, run):
-        return {"result": _step_summary(step, run)["result"]}
+        elapsed = None
+        if run.get("created_at") and run.get("finished_at"):
+            try:
+                started, finished = (datetime.datetime.fromisoformat(run[key].replace("Z", "+00:00"))
+                                     for key in ("created_at", "finished_at"))
+                elapsed = max(0, (finished - started).total_seconds())
+            except (TypeError, ValueError, AttributeError):
+                pass
+        return {"result": _step_summary(step, run)["result"],
+                "retained_answers": (run.get("resumed_from") or {}).get("retained_answers", 0),
+                "saved_elapsed_s": elapsed}
 
     @staticmethod
     def _units(step):
@@ -558,13 +570,16 @@ class EvaluationQueue:
                 kind = step["kind"]
                 key = step.get("suite_id", kind)
                 window = self.step_windows.get(id(step))
-                if window and done >= (1 if kind == "speed" else min(3, total)) and done:
+                measured = max(0, done - view.get("retained_answers", 0))
+                duration = view.get("saved_elapsed_s") or 0
+                if window:
                     begin, end = window
                     duration = max(0, (now if end is None else end) - begin)
-                    if duration > 0:
-                        for bucket in (key, kind) if key != kind else (key,):
-                            elapsed, count = rates.get(bucket, (0, 0))
-                            rates[bucket] = elapsed + duration, count + done
+                minimum = 1 if kind == "speed" else min(3, total)
+                if duration > 0 and measured >= minimum and measured:
+                    for bucket in (key, kind) if key != kind else (key,):
+                        elapsed, count = rates.get(bucket, (0, 0))
+                        rates[bucket] = elapsed + duration, count + measured
                 units.append((key, kind, total, total if terminal and step["status"] != "cancelled" else done))
             models.append((manifest, units))
 
@@ -779,7 +794,7 @@ class EvaluationQueue:
                 with self.lock:
                     self.current = step
                     self.step_windows[id(step)] = (self._active_clock(), None)
-                    step.update(status="running", run_id=None)
+                    step["status"] = "running"
                 save_manifest(manifest)
                 try:
                     speed = step["kind"] == "speed"
@@ -788,6 +803,7 @@ class EvaluationQueue:
                     controls = {"evaluation_set": _tag(manifest, step["step"]), "checkpoint": self._checkpoint}
                     if not speed:
                         controls["context"] = context
+                        controls["resume_from"] = _load_result(step)
                     run_id = runner.start(config, **controls)
                     with self.lock:
                         self.current_runner = runner

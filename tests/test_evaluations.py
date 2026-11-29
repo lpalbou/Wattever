@@ -14,7 +14,8 @@ from wattever import capabilities, datasets, evaluations, server, store
 
 
 def speed_run(run_id, tag=None):
-    run = {"id": run_id, "created_at": "2026-11-28T00:00:00+00:00", "status": "completed", "host": {},
+    run = {"id": run_id, "created_at": "2026-11-28T00:00:00+00:00", "finished_at": "2026-11-28T00:02:00+00:00",
+           "status": "completed", "host": {},
            "classification": {"hardware_class": "machine"}, "gpu": {"name": "GPU"},
            "config": {"provider": "openai", "endpoint_inference_local": False},
            "results": [{"model": "fixture-model", "status": "ok", "decode_tps": 12.0, "target_tokens": 512, "concurrency": 1}]}
@@ -430,6 +431,55 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertEqual(second["steps"][0]["concurrency_levels"], [1, 2])
         self.assertEqual(second["steps"][2]["max_tokens"], 16384)
         self.assertEqual(second["profile_version"], evaluations.PROFILE_VERSION)
+
+    def test_resume_retains_checkpointed_answers_without_requesting_them_again(self):
+        set_id, manifest = self.run_set(dict(self.base, profile="quick", include_speed=False))
+        step = manifest["steps"][0]
+        prior = self.cap.load(step["run_id"])
+        prior.update(status="running", results=prior["results"][:3])
+        capabilities._save(prior)
+        step["status"] = "running"
+        evaluations.save_manifest(manifest)
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        with patch.object(capabilities.lmstudio, "measure_completion", wraps=answer) as request:
+            queue.start(dict(self.base, resume_set_id=set_id))
+            queue.thread.join(timeout=10)
+        self.assertFalse(queue.running)
+        self.assertEqual(request.call_count, 3)
+        resumed = self.cap.load(evaluations.load_manifest(set_id)["steps"][0]["run_id"])
+        self.assertEqual(resumed["resumed_from"], {"run_id": prior["id"], "retained_answers": 3})
+        self.assertEqual(resumed["results"][:3], prior["results"])
+        self.assertEqual(resumed["summary"]["scored"], 6)
+
+    def test_resumed_batch_uses_saved_coverage_and_pace_before_new_work_finishes(self):
+        first_id, first = self.run_set(dict(self.base, profile="quick"))
+        queue = evaluations.EvaluationQueue(self.speed, lambda: self.cap)
+        entered, release = threading.Event(), threading.Event()
+
+        def request(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return answer(*args, **kwargs)
+
+        with patch.object(evaluations, "PROFILES", TINY), patch.object(capabilities.lmstudio, "measure_completion", side_effect=request):
+            first["steps"][-1]["status"] = "error"
+            evaluations.save_manifest(first)
+            next_set, _ = queue._prepare(dict(self.base, profile="quick"), "next-model")
+            evaluations.save_manifest(next_set)
+            ids = [first_id, next_set["id"]]
+            batch = queue.start(dict(self.base, model=None, models=["fixture-model", "next-model"], resume_set_ids=ids))
+            try:
+                self.assertTrue(entered.wait(5))
+                status = queue.status()
+                self.assertEqual(status["current_step"]["done"], 0)
+                self.assertEqual([item["model"] for item in status["batch_models"]], ["fixture-model", "next-model"])
+                self.assertEqual([item["status"] for item in status["batch_models"]], ["running", "queued"])
+                self.assertGreaterEqual(status["progress"]["batch"]["remaining_s"], 120)
+                self.assertGreater(status["progress"]["batch"]["remaining_s"], status["progress"]["model"]["remaining_s"])
+            finally:
+                queue.cancel(batch)
+                release.set()
+                queue.thread.join(timeout=5)
 
 
 class EvaluationApiTests(unittest.TestCase):
