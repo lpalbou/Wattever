@@ -146,13 +146,13 @@
     anchor.href=url; anchor.download=name; anchor.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function poll() {
-    if (state.busy) return; state.busy=true;
+    if (state.busy) { state.pollAgain=true; return; } state.busy=true; state.pollAgain=false;
     try {
       const status=await request('/status'), live=status.live || {};
       let set=null;try{set=ui.browserMode()?null:await ui.api('/api/evaluations/status');}catch(error){set=null;}
       const setRunning=!!set?.running;
       $('#cap-start').disabled=!!status.running || setRunning || ui.browserMode() || !state.runnerCompatible; $('#cap-cancel').hidden=!status.running && !setRunning;
-      state.setRunning=setRunning;
+      state.setRunning=setRunning; state.capRunning=!!status.running;
       $('#cap-run-status').hidden=!status.running;
       $('#cap-progress').hidden=!status.running;
       $('#cap-progress div').style.width=live.total ? Math.min(100,100*(live.done || 0)/live.total)+'%' : '0%';
@@ -179,7 +179,7 @@
         if(status.run_id && following){state.selected=new Set([status.run_id]);await detail(status.run_id);await compare();}
       }
     } catch(error) { message('Status unavailable: '+error.message,true); }
-    finally {state.busy=false;}
+    finally {state.busy=false; if(state.pollAgain){state.pollAgain=false; poll();}}  // A poll asked for while one ran sees the newer state.
   }
   async function start() {
     try {
@@ -223,6 +223,8 @@
       if($('#cap-import-label'))$('#cap-import-label').hidden=ui.browserMode() || !state.runnerCompatible;
       $('#cap-helper-compatibility').hidden=ui.browserMode() || state.runnerCompatible;
       $('#cap-helper-compatibility').textContent=state.runnerCompatible?'':UPDATE_MESSAGE;
+      // Enable Start from what is known now; the next poll corrects it, and the helper refuses a start while anything runs.
+      $('#cap-start').disabled=ui.browserMode() || !state.runnerCompatible || !!state.capRunning || !!state.setRunning;
       $('#cap-suite').innerHTML=state.suites.map(suite=>`<option value="${escape(suiteId(suite))}">${escape(suiteId(suite)==='wattever-core-v1'?'Wattever Core · diagnostic':root.WatteverCapabilityDashboard?.suiteTitle?.(suite) || suite.name || suite.label || suiteId(suite))}</option>`).join('');
       const available=id=>state.suites.some(suite=>suiteId(suite)===id);
       const next=hadSuites && available(selectedSuite) ? selectedSuite : preferredSuites.find(available) || suiteId(state.suites.find(suite=>suite.source?.kind==='bundled_dataset') || {}) || suiteId(state.suites[0] || {});
