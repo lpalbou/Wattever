@@ -19,7 +19,7 @@ import unicodedata
 import uuid
 
 from . import __version__, bfcl_ast, endpoints, identity, ifeval, lmstudio
-from .privacy import LOCAL_DETAIL, network_detail, private_key, public_projection, public_source
+from .privacy import LOCAL_DETAIL, NETWORK_DETAIL, network_detail, private_key, public_projection, public_source
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS_DIR = os.path.join(ROOT, "results", "capabilities")
@@ -30,6 +30,10 @@ SCORING_VERSION = "wattever-rule-scorers-v1"
 SCORING_VERSION_V2 = "wattever-rule-scorers-v2"
 SCORING_VERSION_LONGBENCH = "wattever-longbench-reference-v1"
 SCORING_VERSIONS = (SCORING_VERSION, SCORING_VERSION_V2, SCORING_VERSION_LONGBENCH)
+AIME_REVIEW_POLICY = "wattever-aime-answer-review-v1"
+AIME_REVIEW_SUITE = "aime-2025-2026-v2"
+AIME_REVIEW_SUITE_DIGEST = "0b8127a56bd0374593ba5d6b27e366f4e1597a4cb51a8c8d7aed03b6bdaa4d99"
+BFCL_PUBLIC_FIXTURE_DIGEST = "a560a63ddbdd0737b9fea76b14ac42f34fab7ebe0f6ba1ede41dd9a5b303e611"
 V1_KINDS = ("exact_text", "json_exact", "numeric_final", "multiple_choice")
 V2_KINDS = V1_KINDS + ("ifeval", "key_set", "bfcl_ast")
 BFCL_CATEGORIES = ("simple_python", "multiple", "parallel", "parallel_multiple", "irrelevance", "live_simple", "live_multiple",
@@ -328,6 +332,27 @@ def _score_completion(task,response,finish_reason,completion_policy,scoring_vers
     return result
 
 
+def score_aime_review(task, row, completion_policy):
+    """Compute a grade from a saved, typed answer and its response fingerprint."""
+    finish = _effective_finish_reason(row.get("finish_reason"), row.get("observed_output"))
+    fields = {"reviewed_answer", "reviewed_response_digest"}
+    if finish == "length" and not (fields & row.keys()):
+        return _score_completion(task, row["response"], finish, completion_policy, SCORING_VERSION_V2)
+    if finish != "stop" or not fields <= row.keys():
+        raise ValueError("AIME review requires a recorded decision for every normally finished answer.")
+    if row["reviewed_response_digest"] != identity.canonical_digest(row["response"]):
+        raise ValueError("AIME review does not match the saved response.")
+    answer = row["reviewed_answer"]
+    if answer is not None and (type(answer) is not int or not 0 <= answer <= 999):
+        raise ValueError("A reviewed AIME answer must be an integer from 0 to 999 or null.")
+    expected = task["scorer"]["expected"]
+    correct = answer is not None and answer == int(expected)
+    reason = "reviewed_no_answer" if answer is None else "reviewed_numeric_match" if correct else "reviewed_numeric_mismatch"
+    return {"scored": True, "correct": correct, "score": int(correct), "rule": "numeric_final",
+            "scoring_version": SCORING_VERSION_V2, "expected": expected, "normalized_answer": answer,
+            "reason": reason, "truncated": False}
+
+
 def _validate_completed_observation(row,completion_policy):
     if completion_policy!=COMPLETION_POLICY:return
     if not isinstance(row.get("response"),str):raise ValueError("Completed v2 observations require a text response.")
@@ -585,6 +610,26 @@ def _save(run):
                 pass
 
 
+def _fixture_tool_calls(task, calls):
+    """Allow arguments whose private-looking literals are already in the pinned public fixture."""
+    fixture = task["prompt"] + "\n" + json.dumps(task["scorer"]["expected"], ensure_ascii=False)
+    if not isinstance(calls, list):
+        return False
+    for call in calls:
+        if not isinstance(call, dict) or set(call) != {"name", "arguments"}:
+            return False
+        name, arguments = call["name"], call["arguments"]
+        if not isinstance(name, str) or not isinstance(arguments, str) or LOCAL_DETAIL.search(name) or network_detail(name):
+            return False
+        for pattern in (LOCAL_DETAIL, NETWORK_DETAIL):
+            if any(match[0].strip() not in fixture for match in pattern.finditer(arguments)):
+                return False
+            arguments = pattern.sub("", arguments)
+        if LOCAL_DETAIL.search(arguments) or network_detail(arguments):
+            return False
+    return True
+
+
 def _public_run(run):
     for row in run["results"]:
         if row.get("status")=="ok":_validate_completed_observation(row,(run.get("protocol") or {}).get("completion_policy"))
@@ -596,11 +641,17 @@ def _public_run(run):
     # These are audited public task materials; changing a JSON answer's `message`
     # key or a task's public URL would invalidate its suite hash and score audit.
     clean["suite"] = copy.deepcopy(run["suite"])
+    bfcl_tasks = ({task["id"]: task for task in registered["tasks"]}
+                  if registered["digest"] == BFCL_PUBLIC_FIXTURE_DIGEST else {})
     for original,projected in zip(run["results"],clean["results"]):
         if original.get("response") != projected.get("response"):
             projected["audit_response_redacted"] = True
         elif original.get("scoring"):
             projected["scoring"] = copy.deepcopy(original["scoring"])
+        task = bfcl_tasks.get(original.get("item_id"))
+        calls = original.get("tool_calls")
+        if task and calls != projected.get("tool_calls") and _fixture_tool_calls(task, calls):
+            projected["tool_calls"] = copy.deepcopy(calls)
     return clean
 
 
@@ -990,6 +1041,13 @@ def validate_import(value):
             protocol.get("scoring_version") != manifest.get("scoring_version") or protocol.get("suite_digest") != digest:
         raise ValueError("Unsupported or inconsistent capability protocol.")
     if "completion_policy" in protocol and protocol["completion_policy"]!=COMPLETION_POLICY:raise ValueError("Unsupported capability completion policy.")
+    has_review = "answer_review" in protocol
+    if has_review and (protocol["answer_review"] != AIME_REVIEW_POLICY
+                       or manifest["id"] != AIME_REVIEW_SUITE
+                       or digest != AIME_REVIEW_SUITE_DIGEST
+                       or protocol["scoring_version"] != SCORING_VERSION_V2
+                       or run["status"] != "completed"):
+        raise ValueError("Blind answer review applies only to completed AIME 2025–2026 v2 captures.")
     if run.get("config") is not None and not isinstance(run["config"],dict):raise ValueError("Saved capability configuration must be an object.")
     for key,minimum,maximum in (("max_tokens",1,131072),("timeout_s",0,86400)):
         if type(protocol.get(key)) is not int or not minimum<=protocol[key]<=maximum: raise ValueError("Invalid capability protocol limit.")
@@ -1038,12 +1096,17 @@ def validate_import(value):
         task = tasks[row["item_id"]]
         if row.get("category") != task["category"]: raise ValueError("Item category mismatch.")
         if row.get("requested_seed")!=(seed+row["repeat"] if sampling["send_seed"] else None):raise ValueError("Item sampling seed mismatch.")
+        if {"reviewed_answer", "reviewed_response_digest"} & row.keys() and (not has_review or row.get("status") != "ok"):
+            raise ValueError("Reviewed answers require the AIME review protocol and a completed observation.")
         if row.get("status") == "ok":
             if not isinstance(row.get("response"),str) or len(row["response"])>200000:raise ValueError("Capability answer exceeds the bounded audit size.")
             if row.get("audit_response_redacted"): raise ValueError("Redacted answers cannot be independently rescored; import the reviewed full audit file.")
             _validate_completed_observation(row,protocol.get("completion_policy"))
             if ("tools" in task) != ("tool_calls" in row): raise ValueError("Tool-call evidence does not match the task.")
-            scoring = _score_completion(task,row.get("response"),_effective_finish_reason(row.get("finish_reason"),row.get("observed_output")),protocol.get("completion_policy"),protocol["scoring_version"],row.get("tool_calls"))
+            if has_review:
+                scoring = score_aime_review(task, row, protocol.get("completion_policy"))
+            else:
+                scoring = _score_completion(task,row.get("response"),_effective_finish_reason(row.get("finish_reason"),row.get("observed_output")),protocol.get("completion_policy"),protocol["scoring_version"],row.get("tool_calls"))
             if identity.canonical_digest(row.get("scoring")) != identity.canonical_digest(scoring):
                 raise ValueError("Recorded score does not match the audited answer.")  # Exact types: 0 is not False.
         elif row.get("status") not in ("error","cancelled") or (row.get("scoring") or {}).get("scored"):

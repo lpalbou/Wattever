@@ -9,10 +9,10 @@ from . import capabilities as cap, datasets, identity, reference_grading
 
 LONGBENCH = "longbench-v2-le64k-v2"
 LONGBENCH_REFERENCE = "longbench-v2-le64k-v3"
-AIME = "aime-2025-2026-v2"
+AIME = cap.AIME_REVIEW_SUITE
 MMLU = {"mmlu-pro-direct-v2", "mmlu-pro-direct-balanced1400-v2"}
 SUPPORTED = MMLU | {LONGBENCH, AIME}
-REVIEW_FORMAT = "wattever-aime-answer-review-v1"
+REVIEW_FORMAT = cap.AIME_REVIEW_POLICY
 
 
 @lru_cache(maxsize=1)
@@ -173,6 +173,37 @@ class Regrade:
         for row in run["results"]:
             if row["status"] == "ok":
                 row["scoring"] = scores[row["item_id"], row["repeat"]]
+        run["summary"] = cap.aggregate(run["results"], run["protocol"]["selected_item_ids"], run["protocol"]["repeats"])
+        cap.validate_import(run)
+        return run
+
+    def aime_run(self, review):
+        """Derive a standalone AIME result from a complete blind extraction ledger."""
+        if self.suite_id != AIME or self.source["status"] != "completed":
+            raise ValueError("AIME review export requires a completed AIME capture.")
+        answers = self._review_answers(review)
+        run = copy.deepcopy(self.source)
+        run.pop("evaluation_set", None)
+        run["protocol"]["answer_review"] = REVIEW_FORMAT
+        run["evaluation_key"] = identity.canonical_digest({
+            key: value for key, value in run["protocol"].items() if key != "repeats"})
+        review_digest = identity.canonical_digest(review)
+        run["id"] = "regrade-" + identity.canonical_digest([self.source_digest, review_digest])[:32]
+        run["regrade"] = {"source_run_id": self.source["id"], "source_digest": self.source_digest,
+                          "source_evaluation_key": self.source["evaluation_key"], "review_digest": review_digest,
+                          "method": REVIEW_FORMAT}
+        run["config"] = cap.endpoints.public_config(run.get("config") or {})
+        for row in run["results"]:
+            if row["status"] != "ok":
+                continue
+            if _finish(row) == "stop":
+                response_id = self._response_id(row)
+                if response_id not in answers:
+                    raise ValueError("AIME review export requires a decision for every normally finished answer.")
+                row["reviewed_answer"] = answers[response_id]
+                row["reviewed_response_digest"] = identity.canonical_digest(row["response"])
+            row["scoring"] = cap.score_aime_review(self.tasks[row["item_id"]], row,
+                                                  run["protocol"].get("completion_policy"))
         run["summary"] = cap.aggregate(run["results"], run["protocol"]["selected_item_ids"], run["protocol"]["repeats"])
         cap.validate_import(run)
         return run

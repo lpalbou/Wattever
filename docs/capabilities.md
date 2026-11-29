@@ -50,7 +50,7 @@ Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their ori
 
 - **Selection:** per-category SHA-256 rank, via `tools/build_bfcl_subset.py`.
 - **Request:** entries are sent as BFCL's native function-calling (FC) mode does it: the original messages, no system prompt, and the functions converted to OpenAI `tools` (`.` becomes `_` in names, plus the Python 3 hint).
-- **Grading:** the streamed `tool_calls` are graded with BFCL's own AST checker (`wattever/bfcl_ast.py`, vendored from gorilla commit `6ea57973`). Irrelevance passes only when no tool call is made.
+- **Grading:** the streamed `tool_calls` are graded with BFCL's own AST checker (`wattever/bfcl_ast.py`, vendored from gorilla commit `6ea57973`). Irrelevance passes only when no tool call is made. Public exports preserve exact tool-argument literals already present in the pinned public fixture so those calls can be verified.
 - **What a failure means:** a tool call written as text inside the answer counts as a failure, as in official FC mode. The summary's `tool_calls_in_text` counts these, so an engine whose tool parser is off is visible.
 - **Agreement with the official checker:** 4,800 generated outputs, zero disagreements.
 - **Comparing with the leaderboard:** compare per category with its per-category numbers. The 600-item total is not the leaderboard's overall score.
@@ -221,7 +221,7 @@ python tools/repair_legacy_capabilities.py --apply
 ```
 
 - **LongBench** produces a standalone `regrade-*.json` beside the original capability run. Open Capabilities with the updated helper and select the result labeled **reference grading**. Its evaluation key reflects the pinned grader and the original generation settings. Compare matching keys across machines.
-- **AIME** produces a private `.blind.json` packet. Use the `review_file` name from the command output to save the review JSON described above in the same directory. Run the repair again with `--apply` to produce the reviewed score and coverage report. Treat that report as the reviewed score for that capture. The capability result continues to show the automated grade, and output-limit failures keep their recorded outcome.
+- **AIME** produces a private `.blind.json` packet. Use the `review_file` name from the command output to save the review JSON described above in the same directory. Run the repair again with `--apply` to produce the reviewed score and coverage report. A complete ledger also installs a standalone result labeled **Blind answer review**. It has its own evaluation key and stores each extracted integer or abstention with a fingerprint of the exact response. Validation recomputes correctness from the recorded decision and the pinned key. Output-limit failures keep their recorded outcome.
 - The repair uses completed original captures. Its summary lists skipped active or partial captures and rejected files that lack usable grading evidence. Other suite scores follow their existing protocols.
 
 Audit files go in `untracked/legacy-capability-repair/` by default. The command reports the source run and guided set IDs, the repaired result, paired coverage, and both directions of score change. The historical guided set keeps its original result links. Keep the repair output local because both the reference-graded copies and the blind packets contain saved replies.

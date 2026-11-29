@@ -16,6 +16,15 @@ from wattever import capabilities as cap, identity, reference_grading, regrading
 
 
 class ReferenceExtractionTests(unittest.TestCase):
+    def test_public_tool_evidence_requires_an_exact_fixture_literal(self):
+        task = {"prompt": "Use https://fixture.example/lookup", "scorer": {"expected": []}}
+        fixture = [{"name": "lookup", "arguments": '{"url":"https://fixture.example/lookup"}'}]
+        self.assertTrue(cap._fixture_tool_calls(task, fixture))
+        supplied = [{"name": "lookup", "arguments": '{"url":"https://fixture.example/lookup?q=private"}'}]
+        self.assertFalse(cap._fixture_tool_calls(task, supplied))
+        supplied[0]["arguments"] = '{"header":"Authorization: Basic YTpi"}'
+        self.assertFalse(cap._fixture_tool_calls(task, supplied))
+
     def test_longbench_matches_the_pinned_extractor(self):
         responses = (
             "The correct answer is B",
@@ -117,6 +126,19 @@ class RegradeTests(unittest.TestCase):
         report = audit.compare(review)
         self.assertEqual(report["candidate_correct_on_pairs"], 1)
         self.assertEqual(report["paired"], 2)
+        repaired = audit.aime_run(review)
+        self.assertEqual(repaired["summary"]["correct"], 1)
+        self.assertNotEqual(repaired["evaluation_key"], source["evaluation_key"])
+        self.assertEqual(repaired["results"][0]["response"], source["results"][0]["response"])
+        self.assertEqual(repaired["results"][0]["reviewed_answer"], int(expected))
+        self.assertNotIn("reviewed_answer", repaired["results"][1])
+        cap.validate_import(cap.export_run(repaired))
+        changed = copy.deepcopy(repaired)
+        changed["results"][0]["response"] += " altered"
+        with self.assertRaisesRegex(ValueError, "match the saved response"):
+            cap.validate_import(changed)
+        with self.assertRaisesRegex(ValueError, "every normally finished answer"):
+            audit.aime_run(dict(review, answers=[]))
         for value in (True, "123", -1, 1000):
             invalid = copy.deepcopy(review)
             invalid["answers"][0]["answer"] = value
@@ -187,9 +209,10 @@ class RegradeTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(repeated[longbench["id"]]["action"], "already_present")
         self.assertEqual(repeated[aime["id"]]["action"], "aime_audited")
+        self.assertEqual(repeated[aime["id"]]["result_action"], "installed")
         self.assertEqual(repeated[aime["id"]]["candidate_correct_on_pairs"], 1)
         self.assertEqual({p: p.read_bytes() for p in originals}, originals)
-        self.assertEqual(len(list(sources.glob("regrade-*.json"))), 1)
+        self.assertEqual(len(list(sources.glob("regrade-*.json"))), 2)
 
         target.write_text("{}", encoding="utf-8")
         status, conflict = invoke("--apply")

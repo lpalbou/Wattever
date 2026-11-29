@@ -5,6 +5,9 @@ files are a separate result family under `results/capabilities/`; see
 [capability evaluation](../docs/capabilities.md) for their schema, datasets,
 grading, public identities and independent audit import.
 
+The [Gemma 4 E4B and Qwen3.5 9B evaluation sets](2026-11-29-gemma-e4b-qwen-9b.md)
+include their speed results, reference-graded LongBench and blind-reviewed AIME.
+
 One benchmark is one JSON file in `runs/`. A session contains every model,
 prompt size, concurrency level, repeat and failure measured for one machine
 configuration. Changing cards or runtime GPU placement means starting a new

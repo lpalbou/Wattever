@@ -92,5 +92,9 @@ const ui=window.WatteverCapabilities;
  const replayOverview=node('#unit-dashboard').innerHTML;
  assert(replayOverview.includes('LongBench v2 · reference grading'));assert(replayOverview.includes('Regraded from saved responses.'));
  assert(replayOverview.includes('cap-&lt;source&gt;'));assert(!replayOverview.includes('cap-<source>'));
+ dashboard.render({...audited,protocol:{...audited.protocol,answer_review:'wattever-aime-answer-review-v1'},
+   regrade:{source_run_id:'cap-original'},results:[{...audited.results[0],scoring:{...audited.results[0].scoring,reason:'reviewed_numeric_mismatch'}}]});
+ assert(node('#unit-dashboard').innerHTML.includes('Blind answer review.'));
+ dashboard.selectCell('math-1::0');assert(node('#unit-dashboard #cap-inspector').innerHTML.includes('differs from the answer key'));
  console.log('Capability UI configuration, dashboard structure, audit explanation and escaping tests passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

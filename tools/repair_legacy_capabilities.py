@@ -81,6 +81,12 @@ def repair_capture(path, audit_dir, apply):
             entry.update(blind_packet=packet_name, review_file=review_path.name)
             if apply:
                 install_json(audit_dir / packet_name, audit.blind_packet())
+        elif review is not None and not report["outcomes"].get("incomplete"):
+            run = audit.aime_run(review)
+            report["derived_run_id"] = run["id"]
+            entry["result"] = run["id"] + ".json"
+            entry["evaluation_key"] = run["evaluation_key"]
+            entry["result_action"] = install_json(path.parent / entry["result"], run, apply)
         review_digest = report.get("review_digest")
         suffix = "-" + review_digest[:16] if review_digest else ""
         report_name = prefix + suffix + ".aime-audit.json"
