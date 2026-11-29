@@ -28,7 +28,8 @@ SCORING_VERSION = "wattever-rule-scorers-v1"
 # answers robustly (Markdown, case, \boxed{}), and adds IFEval and long-context
 # key-set scorers. v1 suites and saved v1 results are scored exactly as before.
 SCORING_VERSION_V2 = "wattever-rule-scorers-v2"
-SCORING_VERSIONS = (SCORING_VERSION, SCORING_VERSION_V2)
+SCORING_VERSION_LONGBENCH = "wattever-longbench-reference-v1"
+SCORING_VERSIONS = (SCORING_VERSION, SCORING_VERSION_V2, SCORING_VERSION_LONGBENCH)
 V1_KINDS = ("exact_text", "json_exact", "numeric_final", "multiple_choice")
 V2_KINDS = V1_KINDS + ("ifeval", "key_set", "bfcl_ast")
 BFCL_CATEGORIES = ("simple_python", "multiple", "parallel", "parallel_multiple", "irrelevance", "live_simple", "live_multiple",
@@ -253,14 +254,20 @@ def _score_bfcl(scorer, tool_calls, finish_reason, response=""):
 def score_response(task, response, finish_reason=None, scoring_version=SCORING_VERSION, tool_calls=None):
     """Return an auditable rule outcome. Whitespace outside the answer is ignored."""
     if not isinstance(response, str): raise ValueError("Response must be text.")
-    if scoring_version == SCORING_VERSION_V2:
+    if scoring_version in (SCORING_VERSION_V2, SCORING_VERSION_LONGBENCH):
         scorer = task["scorer"]
         if scorer["kind"] == "bfcl_ast":
             return _score_bfcl(scorer, tool_calls, finish_reason, response)
         visible, leak = visible_final_answer(response)
         extra = {}
         try:
-            correct, reason, normalized, extra = _score_v2(scorer, visible)
+            if scoring_version == SCORING_VERSION_LONGBENCH:
+                from .reference_grading import longbench_answer
+                normalized = longbench_answer(visible)
+                correct = normalized == scorer["expected"]
+                reason = ("choice_match" if correct else "choice_mismatch") if normalized else "invalid_answer_format"
+            else:
+                correct, reason, normalized, extra = _score_v2(scorer, visible)
         except (ValueError, RecursionError, decimal.DecimalException, re.error):
             correct, reason, normalized = False, "invalid_answer_format", visible.strip()
         if leak and not visible.strip(): correct, reason = False, "missing_visible_answer"
@@ -271,7 +278,7 @@ def score_response(task, response, finish_reason=None, scoring_version=SCORING_V
             extra = {"ifeval": {"strict": [False] * count, "loose": [False] * count, "prompt_loose": False,
                                 "instruction_ids": [item["id"] for item in scorer["instructions"]]}}
         result = {"scored":True,"correct":bool(correct),"score":1 if correct else 0,"rule":scorer["kind"],
-                  "scoring_version":SCORING_VERSION_V2,"expected":copy.deepcopy(scorer["expected"]),
+                  "scoring_version":scoring_version,"expected":copy.deepcopy(scorer["expected"]),
                   "normalized_answer":normalized,"reason":reason,"truncated":finish_reason == "length"}
         if leak: result["reasoning_leak"] = leak
         result.update(extra)
@@ -355,6 +362,8 @@ def register_suite(manifest,register=True):
     version = manifest.get("scoring_version")
     if version not in SCORING_VERSIONS: raise ValueError("Unsupported scoring version.")
     kinds = V2_KINDS if version == SCORING_VERSION_V2 else V1_KINDS
+    if version == SCORING_VERSION_LONGBENCH:
+        kinds = ("multiple_choice",)
     scorer_fields = {"kind","expected","choices"} | ({"instructions","token","category","functions"} if version == SCORING_VERSION_V2 else set())
     if not isinstance(manifest.get("source"), dict): raise ValueError("Suite source provenance is required.")
     source = manifest["source"]
@@ -393,6 +402,9 @@ def register_suite(manifest,register=True):
         if not isinstance(scorer, dict) or scorer.get("kind") not in kinds or "expected" not in scorer:
             raise ValueError("Task needs an allowed deterministic scorer and expected answer.")
         if set(scorer)-scorer_fields: raise ValueError("Unexpected scorer metadata.")
+        if version == SCORING_VERSION_LONGBENCH and (scorer.get("choices") != list("ABCD")
+                                                      or scorer["expected"] not in list("ABCD")):
+            raise ValueError("LongBench reference scoring requires choices A through D and one expected letter.")
         if scorer["kind"] == "ifeval":
             if scorer["expected"] != "all_instructions_followed" or "instructions" not in scorer: raise ValueError("IFEval tasks need instructions.")
             ifeval.validate_instructions(scorer["instructions"])
@@ -516,7 +528,7 @@ def _aggregate_v2(results, scored):
                  or (r.get("observed_output") or {}).get("reasoning_observed") is True
                  or (r.get("scoring") or {}).get("reasoning_leak")]
     leaks = [r for r in scored if (r.get("scoring") or {}).get("reasoning_leak")]
-    if any((r.get("scoring") or {}).get("scoring_version") == SCORING_VERSION_V2 for r in scored):
+    if any((r.get("scoring") or {}).get("scoring_version") in (SCORING_VERSION_V2, SCORING_VERSION_LONGBENCH) for r in scored):
         hidden = [r for r in completed if not r.get("tool_calls") and r.get("finish_reason") != "length"
                   and type((r.get("usage") or {}).get("completion_tokens")) is int
                   and r["usage"]["completion_tokens"] > 2 * len(r.get("response") or "") / 3 + 20]
@@ -1036,7 +1048,7 @@ def validate_import(value):
                 raise ValueError("Recorded score does not match the audited answer.")  # Exact types: 0 is not False.
         elif row.get("status") not in ("error","cancelled") or (row.get("scoring") or {}).get("scored"):
             raise ValueError("Request failures must be unscored.")
-        elif row.get("status")=="error" and protocol.get("scoring_version")==SCORING_VERSION_V2 and not (row.get("diagnostic") and row.get("error_type")):
+        elif row.get("status")=="error" and protocol.get("scoring_version") in (SCORING_VERSION_V2,SCORING_VERSION_LONGBENCH) and not (row.get("diagnostic") and row.get("error_type")):
             raise ValueError("v2 request errors must keep their diagnostic and error type.")
     run["summary"] = aggregate(results,selected,repeats)
     run["config"] = endpoints.public_config(run.get("config") or {})

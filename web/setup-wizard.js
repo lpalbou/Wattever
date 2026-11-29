@@ -21,6 +21,7 @@
     'ifeval-v2': {name:'IFEval', subject:'Following instructions', tone:'instructions'},
     'mmlu-pro-direct-balanced1400-v2': {name:'MMLU-Pro', subject:'Knowledge across 14 subjects', tone:'knowledge'},
     'longbench-v2-le64k-v2': {name:'LongBench v2', subject:'Understanding long documents', tone:'documents'},
+    'longbench-v2-le64k-v3': {name:'LongBench v2', subject:'Understanding long documents', tone:'documents'},
     'aime-2025-2026-v2': {name:'AIME', subject:'Competition maths', tone:'maths'},
     'bfcl-v4-ast600-v2': {name:'BFCL', subject:'Function calling', tone:'tools'},
     'supergpqa-hard600-v2': {name:'SuperGPQA', subject:'Advanced knowledge', tone:'science'},

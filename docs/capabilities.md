@@ -14,7 +14,7 @@ Use **Capabilities** to compare rule-scored task accuracy separately from throug
 | `mmlu-pro-test-chat-v1` | 12,032 | MMLU-Pro test split, 14 subjects and up to ten choices; zero-shot generated letters |
 | `mmlu-pro-balanced64-chat-v1` | 64 | Fixed category-balanced MMLU-Pro subset, four or five questions per subject; zero-shot generated letters |
 
-### Scoring v2 suites
+### Versioned scoring
 
 Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their original scores; v1 and v2 results are never paired.
 
@@ -24,6 +24,8 @@ Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their ori
 | `mmlu-pro-direct-balanced1400-v2` | 1,400 | 100 questions per subject, for slower machines. Detects paired gaps of roughly 2–3 points. | reasoning `none`, `max_tokens` 4096 (models still work calculations out visibly; a 256-token budget cut off half the answers of Qwen3.8-Flash-Next) |
 | `ifeval-v2` | 541 | IFEval verifiable instructions. The headline is prompt-level strict accuracy; the summary also reports prompt-level loose and instruction-level strict/loose scores. | reasoning `none`, `max_tokens` 4096 |
 | `longctx-retrieval-v2` | 60 | Deterministic multi-needle retrieval at about 16k, 32k, 64k and 96k tokens (64k–380k characters). Each size has 5 single-code, 5 four-code and 5 three-vault prompts. | reasoning `none`, `max_tokens` 256; load at least 128k context |
+
+**LongBench v2 (`longbench-v2-le64k-v3`).** The 191-question subset uses the authors' zero-shot prompt and pinned answer extractor. It reads the first exact `The correct answer is (X)` declaration, or the first `The correct answer is X` declaration when no parenthesized form matches. This retains the reference extractor's behavior when a response changes its mind. Wattever applies its visible-answer and output-limit rules and uses its own subset, sampling and generation budget. [LongBench v2 reference implementation](https://github.com/THUDM/LongBench/blob/2e00731f8d0bff23dc4325161044d0ed8af94c1e/pred.py#L54)
 
 **How v2 grades:**
 - It scores only the visible final answer. Text up to the last `</think>`, an unterminated `<think>` block, and gpt-oss/harmony analysis channels are removed. A `reasoning_leak` flag records that this happened.
@@ -70,7 +72,7 @@ Suites marked v2 use `wattever-rule-scorers-v2`. Saved v1 results keep their ori
 - Sentence counting uses the official module's own rule-based splitter instead of the Punkt model.
 - Capital-word counting uses a regex tokenizer.
 
-Language detection uses vendored langdetect 1.0.9 with a fixed seed. A differential test against the official code agreed on every check of 8,115 synthetic responses, except two letter-frequency prompts whose "letter" is `#` or `!`. For those, the official code substitutes a random letter; Wattever counts the requested character.
+Language detection uses vendored langdetect 1.0.9 with a fixed seed. A differential test against the official code agreed on 8,113 of 8,115 synthetic checks. The two differences were letter-frequency prompts for `#` and `!`. The upstream checker substitutes a random letter for these characters. Wattever counts the character requested by each prompt. [IFEval letter-frequency checker](https://github.com/google-research/google-research/blob/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/instructions.py#L1337-L1346)
 
 **Sampling.** Capability starts accept `top_k`, `min_p`, `presence_penalty` and `repetition_penalty`. They are sent and recorded in the evaluation fingerprint only when set. Otherwise each engine applies its own preset, so set them explicitly when comparing engines at temperatures above 0.
 
@@ -120,7 +122,7 @@ To evaluate a setup (one model on one engine and machine, with fixed settings), 
 
 Both profiles allow up to 256 output tokens per measured speed query. Profiles starting with version 3 send an untimed 512-token-target warm-up at each query count before the first measured 512-token case. Each warm-up query uses a fresh prompt nonce and an eight-token output cap. Other cases keep the short warm-up after a new load. Resumed sets keep the workload and version saved in their manifest. See [speed measurements](measurements.md) for TTFT and prefill definitions.
 
-Profile version 4 allows at least 16,384 generation tokens per capability answer, including reasoning when requested. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed.
+Profiles starting with version 4 allow at least 16,384 generation tokens per capability answer, including reasoning when requested. With reasoning off, every suite uses temperature 0. With reasoning on, it uses temperature 0.6, top_p 0.95, top_k 20 and a sent seed. Profile version 5 uses the pinned LongBench reference extractor. Resuming a set uses the suite IDs stored in that set.
 
 | Suite | Quick, reasoning off | Quick, reasoning on | Full | Budget off / on |
 | --- | ---: | ---: | ---: | ---: |
@@ -186,6 +188,27 @@ Only visible final-answer content is scored; streamed reasoning is not treated a
 `accuracy` and `percent` divide correct answers by scored observations, excluding unscored errors. Always inspect `planned`, `attempts`, `scored`, `errors`, `cancelled` and `truncated`. `penalized_accuracy` divides correct answers by all planned observations; unfinished work reduces it. Category and per-repeat statistics accompany the total.
 
 The 95% Wilson interval uses distinct scored items from the first repeat only. It is a descriptive binomial approximation: questions may be correlated and are not a representative sample of intelligence. Repeated responses are dependent observations. An interval is not a significance test between models, and overlapping or non-overlapping intervals alone do not establish a ranking. Compare matching suite/subset, scoring version, token budget and sampling settings, with coverage and failure rates visible.
+
+### Audit saved answers offline
+
+Run the audit on the original finished capability JSON from each machine, using the same Wattever revision. It accepts legacy LongBench (`longbench-v2-le64k-v2`), direct MMLU-Pro v2 and AIME 2025–2026 v2 captures. The report gives item/repeat outcomes, paired scores, both directions of score change, and coverage. Use the local capture from `results/capabilities/` if a shared export has redacted an answer.
+
+```sh
+python tools/regrade_capabilities.py path/to/longbench-capability.json
+python tools/regrade_capabilities.py path/to/longbench-capability.json --write-run path/to/existing-output-directory
+python tools/regrade_capabilities.py path/to/mmlu-pro-capability.json
+```
+
+LongBench replay uses the same scoring rules as `longbench-v2-le64k-v3`. The optional standalone result preserves the original observations and generation settings, carries a new identity and records the source digest for traceability. Write it outside `results/` and treat it as private because it contains raw responses. For publication, use the regular Wattever export and review the exported answers. Compare results with matching evaluation keys. The MMLU-Pro report applies a pinned authors' API extractor to direct-answer captures. The authors' five-shot generation protocol requires new inference. [MMLU-Pro API evaluation](https://github.com/TIGER-AI-Lab/MMLU-Pro/blob/f418b116db00b065c2aea046518d8fcf74d39872/evaluate_from_apiX.py)
+
+Use **Capabilities → Import** to inspect a standalone regraded result within the helper's upload limit. Keep the private file for further audits because an imported copy can contain redacted responses.
+
+For AIME, use `--blind-output` to export response text and opaque IDs for private review. Have the reviewer record the model's submitted integer from 0 to 999, or `null` if the response commits to no clear answer. Use the packet's `format` and `source_digest` in the review JSON, with an `answers` array of objects containing only `response_id` and `answer`. Leave unreviewed IDs out. The audit joins the decisions to the original answer key and reports outstanding responses. Token-limit completions keep their recorded failure outcome. This is an extraction audit of the responses already collected. MathArena additionally judges and reviews under its own evaluation protocol. [MathArena evaluation](https://arxiv.org/html/2605.00674v1#A2)
+
+```sh
+python tools/regrade_capabilities.py path/to/aime-capability.json --blind-output path/to/private-review-packet.json
+python tools/regrade_capabilities.py path/to/aime-capability.json --review path/to/review-decisions.json
+```
 
 ## Configuration identity and result files
 

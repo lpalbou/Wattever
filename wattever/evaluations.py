@@ -23,7 +23,7 @@ from .privacy import public_projection
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETS_DIR = os.path.join(ROOT, "results", "evaluations")
-PROFILE_VERSION = 4
+PROFILE_VERSION = 5
 SET_ID = re.compile(r"set-\d{8}-\d{6}-[0-9a-f]{8}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 KINDS = ("speed", "capability")
@@ -48,7 +48,7 @@ PROFILES = {
               "description": "Same deterministic subsets for every model; separates model tiers, not models within ~3–5 points.",
               "suites": [("ifeval-v2", 200, 4096, 200, 16384, 1),
                          ("mmlu-pro-direct-balanced1400-v2", 400, 16384, 200, 32768, 1),
-                         ("longbench-v2-le64k-v2", 0, 16384, 100, 32768, 1),
+                         ("longbench-v2-le64k-v3", 0, 16384, 100, 32768, 1),
                          ("aime-2025-2026-v2", 0, 16384, 0, 40960, 1),
                          ("bfcl-v4-ast600-v2", 300, 2048, 300, 16384, 1),
                          ("supergpqa-hard600-v2", 200, 16384, 100, 32768, 1)]},
@@ -56,7 +56,7 @@ PROFILES = {
              "description": "Every question of each suite (SuperGPQA: its fixed 200-question subset), AIME twice with reasoning.",
              "suites": [("ifeval-v2", 0, 4096, 0, 16384, 1),
                         ("mmlu-pro-direct-balanced1400-v2", 0, 16384, 0, 32768, 1),
-                        ("longbench-v2-le64k-v2", 0, 16384, 0, 32768, 1),
+                        ("longbench-v2-le64k-v3", 0, 16384, 0, 32768, 1),
                         ("aime-2025-2026-v2", 0, 16384, 0, 40960, 2),
                         ("bfcl-v4-ast600-v2", 0, 2048, 0, 16384, 1),
                         ("supergpqa-hard600-v2", 200, 16384, 200, 32768, 1)]},

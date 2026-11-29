@@ -119,7 +119,9 @@ class EvaluationSetTests(unittest.TestCase):
 
     def test_longbench_allowance_covers_its_longest_prompt_and_full_output(self):
         datasets.register_bundled_suites()
-        tasks = capabilities.suite_manifest("longbench-v2-le64k-v2")["tasks"]
+        step = next(step for step in evaluations.plan("quick", "none", False) if step["suite_id"].startswith("longbench-"))
+        self.assertEqual(step["suite_id"], "longbench-v2-le64k-v3")
+        tasks = capabilities.suite_manifest(step["suite_id"])["tasks"]
         context = evaluations.GuidedCapabilityContext(self.base, lambda: False)
         setup = {}
         cfg = capabilities._validate_config(dict(self.base, max_tokens=16384))
@@ -181,7 +183,7 @@ class EvaluationSetTests(unittest.TestCase):
         self.assertFalse(queue.running)
         manifest = evaluations.load_manifest(set_id)
         self.assertEqual(manifest["status"], "completed")
-        self.assertEqual(manifest["profile_version"], 4)
+        self.assertEqual(manifest["profile_version"], 5)
         cfg = self.speed.configs[0]
         self.assertEqual(cfg["sizes"], [512, 5000, 10000, 20000, 40000, 80000, 120000])
         self.assertEqual(cfg["concurrency_levels"], [1, 2])

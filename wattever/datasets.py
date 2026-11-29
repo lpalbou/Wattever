@@ -271,6 +271,8 @@ def _register_aime():
 
 
 def _register_longbench():
+    from .reference_grading import LONGBENCH_SOURCE
+
     tasks = []
     for row in _rows("longbench-v2-le64k.jsonl", LONGBENCH_SHA256, 191):
         prompt = ("Please read the following text and answer the question below.\n\n<text>\n" + row["context"] + "\n</text>\n\n"
@@ -279,7 +281,7 @@ def _register_longbench():
                   + "\nFormat your response as follows: \"The correct answer is (insert answer here)\".")
         tasks.append({"id": "longbench-v2-" + row["_id"], "category": "%s_%s" % (row["length"], row["difficulty"]),
                       "prompt": prompt, "scorer": {"kind": "multiple_choice", "expected": row["answer"], "choices": list("ABCD")}})
-    capabilities.register_suite({"id": "longbench-v2-le64k-v2", "name": "LongBench v2 · up to ~64k tokens", "version": "2.0.0",
+    original = capabilities.register_suite({"id": "longbench-v2-le64k-v2", "name": "LongBench v2 · up to ~64k tokens", "version": "2.0.0",
         "description": "The 191 LongBench v2 questions whose context is estimated at 64k tokens or less (172 short, 19 medium; 129 hard, "
         "62 easy): four-option questions requiring deep understanding of long real documents, code repositories, dialogues and "
         "structured data. Official zero-shot prompt. Humans score 53.7% overall under time limits; random is 25%. Load at least "
@@ -290,6 +292,12 @@ def _register_longbench():
                    "selection": "length short or medium and estimated tokens <= 64,000 (CJK chars/1.3 + other chars/4.0)",
                    "prompt": "official 0-shot template without chain of thought"},
         "scoring_version": capabilities.SCORING_VERSION_V2, "tasks": tasks})
+    original.pop("digest")
+    original.update(id="longbench-v2-le64k-v3", version="3.0.0",
+                    name="LongBench v2 · up to ~64k tokens · reference extraction",
+                    scoring_version=capabilities.SCORING_VERSION_LONGBENCH)
+    original["source"]["reference_grader"] = LONGBENCH_SOURCE
+    capabilities.register_suite(original)
 
 
 def _register_bfcl():

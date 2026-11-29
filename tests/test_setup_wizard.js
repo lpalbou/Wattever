@@ -51,7 +51,7 @@ async function review(env, options = {}) {
   assert(!dual.html.includes('12.0'), 'Compute capability must not stand in for capacity');
   assert.deepEqual(Array.from(dual.post.body.models), ['fixture-model']);
 
-  const steps = ['ifeval-v2', 'mmlu-pro-direct-balanced1400-v2', 'longbench-v2-le64k-v2', 'aime-2025-2026-v2', 'bfcl-v4-ast600-v2', 'supergpqa-hard600-v2']
+  const steps = ['ifeval-v2', 'mmlu-pro-direct-balanced1400-v2', 'longbench-v2-le64k-v3', 'aime-2025-2026-v2', 'bfcl-v4-ast600-v2', 'supergpqa-hard600-v2']
     .map((suite_id, index) => ({suite_id, questions:[200,400,191,60,300,200][index], repeats:1}));
   const profile = (sizes, repeats) => ({plans:{none:steps, on:steps}, speed_sizes:sizes,
     speed:{sizes, repeats, concurrency_levels:[1,2], max_tokens:256}});

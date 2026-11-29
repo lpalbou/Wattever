@@ -12,6 +12,8 @@ For a proposed grading change, run both graders on the same saved responses. Com
 
 Adopt a departure from the reference when the evidence demonstrates an improvement in the declared metric. Version adopted changes, retain original grades and record the evidence for the decision. Apply the same scoring revision when regrading results from different machines. A new generation protocol requires new inference.
 
+Use the [offline answer audit](docs/capabilities.md#audit-saved-answers-offline) to replay LongBench and MMLU-Pro extraction or compare independently reviewed AIME answers. For rule checkers with multiple metrics, compare each metric and its component verdicts. IFEval, for example, needs prompt-level and instruction-level comparisons for both strict and loose grading.
+
 ## Software checks
 
 For code changes, preserve old result readability, distinguish measured values from estimates, and document changes in measurement semantics. Wattever uses the Python standard library and local browser assets. See [architecture](docs/architecture.md), [API](docs/api.md), [changelog](CHANGELOG.md), and [security](SECURITY.md).
