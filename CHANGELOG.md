@@ -2,6 +2,7 @@
 
 ## 2.7.0 - 2026-11-29
 
+- Adds a [one-time repair for historical capability captures](docs/capabilities.md#one-time-repair-of-pre-v5-captures). It installs standalone reference-graded LongBench results and prepares blind AIME review packets from completed local captures.
 - Guided profile version 5 uses the LongBench v2 authors' pinned answer extractor. The offline capability audit compares saved LongBench and MMLU-Pro answers against pinned extractors and supports blind review of AIME answers. LongBench can also be exported as a standalone regraded result with provenance.
 - Guided Quick and Full speed tests cover one query and two simultaneous queries at every prompt length; Full measures each speed case twice. Profile version 2 records these settings while resumed evaluations preserve their saved workload. The guide shows concurrency, repeats and measured test counts, with readable, color-coded capability cards.
 - Adds elapsed-time feedback for startup, benchmark-option preparation and helper connections, with guidance for longer waits. Setup names include every detected GPU, per-card VRAM, CPU and installed RAM; matching GPUs are grouped with their count.

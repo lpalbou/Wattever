@@ -2,6 +2,7 @@
 
 import copy
 from collections import Counter
+from functools import lru_cache
 
 from . import capabilities as cap, datasets, identity, reference_grading
 
@@ -12,6 +13,11 @@ AIME = "aime-2025-2026-v2"
 MMLU = {"mmlu-pro-direct-v2", "mmlu-pro-direct-balanced1400-v2"}
 SUPPORTED = MMLU | {LONGBENCH, AIME}
 REVIEW_FORMAT = "wattever-aime-answer-review-v1"
+
+
+@lru_cache(maxsize=1)
+def _register_suites():
+    datasets.register_bundled_suites()
 
 
 def _finish(row):
@@ -31,7 +37,7 @@ class Regrade:
             raise ValueError("Use a saved legacy LongBench v2, direct MMLU-Pro v2, or AIME 2025–2026 v2 result.")
         if source.get("status") not in ("completed", "cancelled", "error", "interrupted"):
             raise ValueError("Use a finished capture. A running checkpoint may still change.")
-        datasets.register_bundled_suites()
+        _register_suites()
         # The return value is the public projection. Keep the validated local text
         # as input because projection can redact parts of a generated response.
         cap.validate_import(source)

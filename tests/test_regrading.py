@@ -1,6 +1,8 @@
 """Reference extraction and offline audit contracts."""
 
 import copy
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import re
 from pathlib import Path
@@ -9,7 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from tools.regrade_capabilities import write_new_json
-from wattever import capabilities as cap, datasets, identity, reference_grading, regrading
+from tools.repair_legacy_capabilities import main as repair_legacy
+from wattever import capabilities as cap, identity, reference_grading, regrading
 
 
 class ReferenceExtractionTests(unittest.TestCase):
@@ -43,15 +46,14 @@ class ReferenceExtractionTests(unittest.TestCase):
 class RegradeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        datasets.register_bundled_suites()
+        regrading._register_suites()
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         for owner, key, value in ((cap, "RUNS_DIR", str(self.folder / "runs")),
-                                  (cap.endpoints, "ROUTE_REGISTRY_PATH", str(self.folder / "routes.json")),
-                                  (datasets, "register_bundled_suites", lambda: None)):
+                                  (cap.endpoints, "ROUTE_REGISTRY_PATH", str(self.folder / "routes.json"))):
             mocked = patch.object(owner, key, value)
             mocked.start()
             self.addCleanup(mocked.stop)
@@ -136,3 +138,61 @@ class RegradeTests(unittest.TestCase):
         source["suite"]["digest"] = source["suite_digest"] = digest
         with self.assertRaisesRegex(ValueError, "already pinned"):
             regrading.Regrade(source)
+
+    def test_one_time_repair_preserves_sources_and_is_repeatable(self):
+        longbench, _ = self.capture(regrading.LONGBENCH, lambda gold: [
+            {"output_text": f"The correct answer is {gold} — explanation", "finish_reason": "stop"}])
+        aime, expected = self.capture(regrading.AIME, lambda gold: [
+            {"output_text": f"The final value is {gold}.", "finish_reason": "stop"}])
+        results = self.folder / "historical"
+        sources = results / "capabilities"
+        sources.mkdir(parents=True)
+        audit = self.folder / "audit"
+        for run in (longbench, aime):
+            write_new_json(sources / (run["id"] + ".json"), run)
+        running = {"suite_id": regrading.LONGBENCH, "id": "cap-running", "status": "running"}
+        write_new_json(sources / "cap-running.json", running)
+        originals = {p: p.read_bytes() for p in sources.glob("*.json")}
+
+        def invoke(*options):
+            output = StringIO()
+            with redirect_stdout(output):
+                status = repair_legacy(["--results-dir", str(results), "--audit-dir", str(audit), *options])
+            report = json.loads(output.getvalue())
+            return status, {row.get("source_id", row.get("file")): row for row in report["entries"]}
+
+        status, preview = invoke()
+        self.assertEqual(status, 0)
+        self.assertEqual(preview[longbench["id"]]["action"], "would_install")
+        self.assertEqual(preview[running["id"]]["action"], "skipped")
+        self.assertFalse(audit.exists())
+        self.assertEqual(set(sources.iterdir()), set(originals))
+
+        status, applied = invoke("--apply")
+        self.assertEqual(status, 0)
+        self.assertEqual(applied[longbench["id"]]["action"], "installed")
+        target = sources / applied[longbench["id"]]["result"]
+        installed = json.loads(target.read_text(encoding="utf-8"))
+        cap.validate_import(installed)
+        self.assertEqual(installed["summary"]["correct"], 1)
+        self.assertEqual(applied[aime["id"]]["action"], "aime_needs_review")
+        packet = json.loads((audit / applied[aime["id"]]["blind_packet"]).read_text(encoding="utf-8"))
+        response_id = packet["rows"][0]["response_id"]
+        write_new_json(audit / applied[aime["id"]]["review_file"], {
+            "format": packet["format"], "source_digest": packet["source_digest"],
+            "answers": [{"response_id": response_id, "answer": int(expected)}],
+        })
+
+        status, repeated = invoke("--apply")
+        self.assertEqual(status, 0)
+        self.assertEqual(repeated[longbench["id"]]["action"], "already_present")
+        self.assertEqual(repeated[aime["id"]]["action"], "aime_audited")
+        self.assertEqual(repeated[aime["id"]]["candidate_correct_on_pairs"], 1)
+        self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+        self.assertEqual(len(list(sources.glob("regrade-*.json"))), 1)
+
+        target.write_text("{}", encoding="utf-8")
+        status, conflict = invoke("--apply")
+        self.assertEqual(status, 1)
+        self.assertEqual(conflict[longbench["id"] + ".json"]["action"], "rejected")
+        self.assertEqual(target.read_text(encoding="utf-8"), "{}")

@@ -210,6 +210,24 @@ python tools/regrade_capabilities.py path/to/aime-capability.json --blind-output
 python tools/regrade_capabilities.py path/to/aime-capability.json --review path/to/review-decisions.json
 ```
 
+### One-time repair of pre-v5 captures
+
+On each machine with older results, pull the same Wattever revision and run the repair from its checkout. Preview the proposed changes, then add `--apply` to install the repaired copies and write the audit files. Both use saved responses and require no inference server.
+
+```sh
+git pull --ff-only
+python tools/repair_legacy_capabilities.py
+python tools/repair_legacy_capabilities.py --apply
+```
+
+- **LongBench** produces a standalone `regrade-*.json` beside the original capability run. Open Capabilities with the updated helper and select the result labeled **reference grading**. Its evaluation key reflects the pinned grader and the original generation settings. Compare matching keys across machines.
+- **AIME** produces a private `.blind.json` packet. Use the `review_file` name from the command output to save the review JSON described above in the same directory. Run the repair again with `--apply` to produce the reviewed score and coverage report. Treat that report as the reviewed score for that capture. The capability result continues to show the automated grade, and output-limit failures keep their recorded outcome.
+- The repair uses completed original captures. Its summary lists skipped active or partial captures and rejected files that lack usable grading evidence. Other suite scores follow their existing protocols.
+
+Audit files go in `untracked/legacy-capability-repair/` by default. The command reports the source run and guided set IDs, the repaired result, paired coverage, and both directions of score change. The historical guided set keeps its original result links. Keep the repair output local because both the reference-graded copies and the blind packets contain saved replies.
+
+Use `--results-dir` for a different results directory and `--audit-dir` for a private audit directory outside it. Apply requires a filesystem that supports hard links for atomic creation, such as NTFS, APFS or ext4. Reruns reuse identical files and report conflicting output names. A rejected capture or output conflict gives a nonzero exit status, and eligible files are still processed.
+
 ## Configuration identity and result files
 
 New evaluations record completion policy `finished-stream-visible-answer-v2` in their evaluation fingerprint. Historical no-final-answer error records can lack finish reasons and usage; their cause cannot be reconstructed from the stored record. They remain unchanged and carry an interpretation notice in the dashboard. Rerun with adequate generation settings for a complete evaluation.
