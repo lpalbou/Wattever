@@ -211,6 +211,10 @@ class RegradeTests(unittest.TestCase):
         self.assertEqual(repeated[aime["id"]]["action"], "aime_audited")
         self.assertEqual(repeated[aime["id"]]["result_action"], "installed")
         self.assertEqual(repeated[aime["id"]]["candidate_correct_on_pairs"], 1)
+        status, again = invoke("--apply")  # The repaired copies now exist; they are outputs, not sources.
+        self.assertEqual(status, 0)
+        self.assertEqual(set(again), {longbench["id"], aime["id"], running["id"]})
+        self.assertEqual(again[aime["id"]]["result_action"], "already_present")
         self.assertEqual({p: p.read_bytes() for p in originals}, originals)
         self.assertEqual(len(list(sources.glob("regrade-*.json"))), 2)
 

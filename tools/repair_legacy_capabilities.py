@@ -53,6 +53,8 @@ def repair_capture(path, audit_dir, apply):
     suite = source.get("suite_id")
     if suite not in (regrading.LONGBENCH, regrading.AIME):
         return None
+    if "regrade" in source:
+        return None  # A repaired copy written by this tool, not a historical source.
     if source.get("id") != path.stem:
         raise ValueError("Source filename must match the capability ID.")
     entry = {"source_id": path.stem, "suite_id": suite,
