@@ -7,6 +7,9 @@ grading, public identities and independent audit import.
 
 The [Gemma 4 E4B and Qwen3.5 9B evaluation sets](2026-11-29-gemma-e4b-qwen-9b.md)
 include their speed results, reference-graded LongBench and blind-reviewed AIME.
+The [M5 Ultra and cloud quick evaluation sets](2026-11-30-m5-ultra-cloud-quick-sets.md)
+add 24 sets (local models on oMLX, cloud models through their APIs) with the same
+repaired grading and a concurrency sweep of five local models.
 
 One benchmark is one JSON file in `runs/`. A session contains every model,
 prompt size, concurrency level, repeat and failure measured for one machine

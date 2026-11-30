@@ -1,0 +1,2330 @@
+{
+ "id": "20261128-163119_apple-m5-ultra_9c62db0d37",
+ "created_at": "2026-11-28T16:31:19+00:00",
+ "label": "M5 Ultra 96GB · oMLX 0.8.2 · Qwen3.6-35B-A3B oQ4e-mtp · ctx 512–260k · 1 query · MTP on",
+ "notes": "Same single-query protocol as the Flash-Next oQ3e/oQ4e sweeps.",
+ "gpu": {
+  "name": "Remote endpoint: hardware unverified"
+ },
+ "host": {
+  "platform": "remote-unverified"
+ },
+ "lms_version": null,
+ "config": {
+  "provider": "openai",
+  "endpoint_label": "Local endpoint",
+  "endpoint_inference_local": false,
+  "endpoint_reasoning_effort": "none",
+  "models": [
+   "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp"
+  ],
+  "concurrency_levels": [
+   1
+  ],
+  "sizes": [
+   512,
+   5000,
+   10000,
+   20000,
+   40000,
+   80000,
+   120000,
+   200000,
+   260000
+  ],
+  "max_tokens": 256,
+  "repeats": 1,
+  "gpu_offload": "provider_managed",
+  "fallback_on_failure": false,
+  "stop_model_after_failure": true,
+  "skip_after_timeout": false,
+  "context_headroom": 512,
+  "context_safety_fraction": 0.05,
+  "context_policy": "provider_managed",
+  "context_planner_version": 1,
+  "per_test_timeout_s": 3600,
+  "load_timeout_s": 900,
+  "warmup": true,
+  "disable_thinking": null,
+  "mtp_modes": [
+   "off"
+  ],
+  "power_interval_ms": 150,
+  "hardware_probe_policy": "auto",
+  "other_idle_w": 10.0,
+  "cpu_tdp_w": 25.0,
+  "label": "M5 Ultra 96GB · oMLX 0.8.2 · Qwen3.6-35B-A3B oQ4e-mtp · ctx 512–260k · 1 query · MTP on",
+  "notes": "Same single-query protocol as the Flash-Next oQ3e/oQ4e sweeps.",
+  "gpu_index": 0,
+  "temperature": 0,
+  "requested_mtp": "on",
+  "reproducibility": {
+   "engine": "oMLX",
+   "engine_version": "0.8.2 (local patch, jundot/omlx#5575)",
+   "model_revision": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+   "quantization": "oQ4e (Jundot)"
+  },
+  "performance_claims": [],
+  "endpoint_id": "endpoint-local-24bb974dfaae",
+  "endpoint_identity": {
+   "id": "endpoint-local-24bb974dfaae",
+   "label": "Local endpoint",
+   "source": "unknown",
+   "service": "unknown",
+   "version": "unknown",
+   "location": "local",
+   "route_registry": "opaque_local_mapping",
+   "evidence": "service_not_identified",
+   "scope": "route identity; actual inference backend and host are not verified"
+  }
+ },
+ "status": "completed",
+ "results": [
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 512,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 1306,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 2349,
+   "corpus_wraps": 0,
+   "nonce": "77dab4b8fa4e",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:25+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 520,
+   "completion_tokens": 219,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 218,
+   "reasoning_tokens": 0,
+   "target_error_pct": 1.5625,
+   "ttft_s": 0.14266666599996825,
+   "decode_s": 0.7479210840001542,
+   "wall_s": 0.8908189160001712,
+   "response_tail_s": 0.00023116600004868815,
+   "prefill_tps": 3644.8598301169786,
+   "decode_tps": 291.47460161713406,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI reveals that the industry has moved beyond the early hype of autonomous agent societies toward a more pragmatic, centralized architecture. The dominant model now consists of a single capable language model operating in a tight loop with a limited set of well-defined tools, supported by robust software engineering practices like retries, audit logs, and human e",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 1306,
+   "requested_total_context": 1306,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 4.5463,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 5000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 6018,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 22596,
+   "corpus_wraps": 0,
+   "nonce": "c87734d03baa",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:26+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 4670,
+   "completion_tokens": 212,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 211,
+   "reasoning_tokens": 0,
+   "target_error_pct": -6.6,
+   "ttft_s": 0.5863688749996072,
+   "decode_s": 0.8676708749999307,
+   "wall_s": 1.4542531249999229,
+   "response_tail_s": 0.00021337500038498547,
+   "prefill_tps": 7964.2699316247445,
+   "decode_tps": 243.17976559950438,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the dominant architecture is a single capable model in a tight loop with well-described tools, rather than autonomous multi-agent societies. Success now hinges on inference-time compute, context engineering, and robust scaffolding like idempotency and sandboxing, rather than raw model scale.\n\nKey findings include the rise of local, open-weight m",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 6018,
+   "requested_total_context": 6018,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 4.7363,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 10000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 11268,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 47019,
+   "corpus_wraps": 0,
+   "nonce": "714788cf70c6",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:28+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 9341,
+   "completion_tokens": 220,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 219,
+   "reasoning_tokens": 0,
+   "target_error_pct": -6.59,
+   "ttft_s": 1.1132474579999325,
+   "decode_s": 0.9463136250005846,
+   "wall_s": 2.059858833000362,
+   "response_tail_s": 0.0002977499998451094,
+   "prefill_tps": 8390.766969979972,
+   "decode_tps": 231.42433355523622,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI reveals that the industry has moved beyond autonomous agent societies to a dominant architecture: a single capable model in a tight loop with well-described tools, robust context management, and human oversight. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and rigorous scaffolding like idempotency and sand",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 11268,
+   "requested_total_context": 11268,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 4.9296,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 20000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 21768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 98252,
+   "corpus_wraps": 0,
+   "nonce": "f842b71e8d48",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:30+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 18927,
+   "completion_tokens": 223,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 222,
+   "reasoning_tokens": 0,
+   "target_error_pct": -5.365,
+   "ttft_s": 2.412916000000223,
+   "decode_s": 0.8973540830002094,
+   "wall_s": 3.310510166000313,
+   "response_tail_s": 0.00024008299988054205,
+   "prefill_tps": 7844.036012856747,
+   "decode_tps": 247.3939821589336,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI reveals that the industry has moved beyond autonomous multi-agent societies toward a dominant architecture: a single capable model in a tight loop with well-described tools, managed context, and human oversight. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and robust scaffolding like idempotency and sandbo",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 21768,
+   "requested_total_context": 21768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.0996,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 40000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 42768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 203894,
+   "corpus_wraps": 0,
+   "nonce": "d77e9449b00f",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:34+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 39590,
+   "completion_tokens": 244,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 243,
+   "reasoning_tokens": 0,
+   "target_error_pct": -1.025,
+   "ttft_s": 5.944739124999614,
+   "decode_s": 1.243178667000393,
+   "wall_s": 7.18821695799943,
+   "response_tail_s": 0.0002991659994222573,
+   "prefill_tps": 6659.669863982899,
+   "decode_tps": 195.46667462233984,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the field has matured beyond speculative multi-agent societies into a dominant architecture of single models operating in tight loops with well-defined tools and human oversight. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and robust scaffolding, including idempotency, audit logs, and sandb",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 42768,
+   "requested_total_context": 42768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.1325,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 80000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 84768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 410599,
+   "corpus_wraps": 1,
+   "nonce": "2bd661152196",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:31:41+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 81001,
+   "completion_tokens": 230,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 229,
+   "reasoning_tokens": 0,
+   "target_error_pct": 1.25125,
+   "ttft_s": 16.644823708999866,
+   "decode_s": 1.4170472910000171,
+   "wall_s": 18.062179749999814,
+   "response_tail_s": 0.0003087499999310239,
+   "prefill_tps": 4866.4378437485475,
+   "decode_tps": 161.60363980399947,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the field has matured beyond speculative multi-agent societies into a dominant architecture of single models operating in tight loops with well-defined tools, robust context engineering, and human oversight. Success now hinges less on raw model scale and more on inference-time compute, context management, and rigorous scaffolding, including idem",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 84768,
+   "requested_total_context": 84768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.0913,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 120000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 126768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 610850,
+   "corpus_wraps": 1,
+   "nonce": "6bf7be929f59",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:32:00+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 119830,
+   "completion_tokens": 225,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 224,
+   "reasoning_tokens": 0,
+   "target_error_pct": -0.14166666666666666,
+   "ttft_s": 30.874653916999705,
+   "decode_s": 1.4696080829999119,
+   "wall_s": 32.34449837500051,
+   "response_tail_s": 0.00023637500089535024,
+   "prefill_tps": 3881.177107997351,
+   "decode_tps": 152.4215895320531,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the field has matured beyond speculative multi-agent societies into a dominant architecture of single models in tight loops with well-defined tools, human oversight, and robust software engineering practices like idempotency and sandboxing. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and sc",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 126768,
+   "requested_total_context": 126768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.0954,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 200000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 210768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 1018764,
+   "corpus_wraps": 2,
+   "nonce": "25bb5e86296b",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:32:34+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 200250,
+   "completion_tokens": 222,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 221,
+   "reasoning_tokens": 0,
+   "target_error_pct": 0.125,
+   "ttft_s": 73.93282741700023,
+   "decode_s": 2.1804195830000026,
+   "wall_s": 76.12907962500049,
+   "response_tail_s": 0.015832625000257394,
+   "prefill_tps": 2708.5397244520127,
+   "decode_tps": 101.35663875112047,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the field has matured beyond experimental multi-agent societies into a dominant architecture of single models in tight loops with well-defined tools, human oversight, and robust software engineering practices like idempotency and sandboxing. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and r",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 210768,
+   "requested_total_context": 210768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.0902,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  },
+  {
+   "model": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+   "target_tokens": 260000,
+   "mtp": null,
+   "concurrency": 1,
+   "repeat": 0,
+   "requested_context": 273768,
+   "context_length": null,
+   "gpu_offload": "externally_managed",
+   "quantization": null,
+   "quantization_source": "unknown",
+   "quantization_method": null,
+   "quantization_method_source": "unknown",
+   "architecture": null,
+   "params": null,
+   "load_s": null,
+   "prompt_chars": 1323189,
+   "corpus_wraps": 3,
+   "nonce": "840e26b4f877",
+   "max_tokens": 256,
+   "reasoning_disabled": null,
+   "timestamp": "2026-11-28T16:33:53+00:00",
+   "timeout_budget_s": 3600.0,
+   "timeout_reason": "configured per-test timeout",
+   "status": "ok",
+   "prompt_tokens": 260408,
+   "completion_tokens": 246,
+   "completion_tokens_estimated": false,
+   "cached_prompt_tokens": 0,
+   "metric_sources": {
+    "ttft_s": "client_monotonic_clock_to_first_observed_output",
+    "prefill_tps": "prompt_tokens_divided_by_client_ttft; includes queue/network/tokenization and any unobserved reasoning; cache state may be unknown",
+    "decode_tps": "decode_token_count_over_client_duration_after_first_observed_output; see timing_scope",
+    "completion_tokens": "server_usage"
+   },
+   "reported_timings": {},
+   "timing_scope": {
+    "boundary": "first observed nonempty content or reasoning text; not necessarily the first generated token",
+    "phase_protocol": "observed-output-phases-v2",
+    "decode_end_boundary": "last_observed_nonempty_output",
+    "decode_end": "last observed nonempty content or reasoning text; excludes terminal usage and transport completion",
+    "first_output_kind": "content",
+    "observed_output_kinds": [
+     "content"
+    ],
+    "empty_deltas_before_output": 0,
+    "reasoning_streamed": false,
+    "reasoning_token_count_source": "server_usage",
+    "reasoning_tokens_reported": 0,
+    "usage_warnings": [],
+    "requested_reasoning_effort": "none",
+    "reasoning_effort_effective": "unknown; request parameter does not verify engine behavior",
+    "decode_token_scope": "server_usage; no reasoning tokens reported",
+    "decode_count_estimated_boundary": true,
+    "first_delta_token_count": "unknown; throughput convention subtracts one token, not one chunk; multi-token first chunks can overstate decode throughput"
+   },
+   "phase_protocol": "observed-output-phases-v2",
+   "decode_token_count": 245,
+   "reasoning_tokens": 0,
+   "target_error_pct": 0.15692307692307692,
+   "ttft_s": 117.23390587499944,
+   "decode_s": 2.857031833000292,
+   "wall_s": 120.0912867499992,
+   "response_tail_s": 0.00034904199947050074,
+   "prefill_tps": 2221.268651388787,
+   "decode_tps": 85.75333224156448,
+   "group_power": {
+    "available": false,
+    "source": "unavailable_remote"
+   },
+   "finish_reason": "stop",
+   "sample_text": "The October 2026 report on Agentic AI concludes that the field has matured beyond speculative multi-agent societies into a dominant architecture of single models in tight loops with well-defined tools, human oversight, and robust software engineering practices like idempotency and sandboxing. Success now hinges less on raw model scale and more on inference-time compute, context engineering, and sc",
+   "vram_after_load_mb": null,
+   "vram_peak_mb": null,
+   "power": {
+    "scope": null,
+    "gpu_indices": null,
+    "prefill_gpu_power_complete": null,
+    "decode_gpu_power_complete": null,
+    "available": false,
+    "low_confidence": false,
+    "source": "unavailable_remote",
+    "prefill_cpu_w": null,
+    "decode_cpu_w": null,
+    "prefill_gpu_w": null,
+    "prefill_gpu_w_max": null,
+    "decode_gpu_w": null,
+    "decode_gpu_w_max": null,
+    "prefill_system_w_est": null,
+    "decode_system_w_est": null,
+    "prefill_energy_j": null,
+    "decode_energy_j": null,
+    "prefill_system_energy_j_est": null,
+    "decode_system_energy_j_est": null,
+    "j_per_1k_prefill": null,
+    "j_per_1k_prefill_system_est": null,
+    "j_per_token_decode": null,
+    "j_per_token_decode_system_est": null,
+    "prefill_gpu_util": null,
+    "decode_gpu_util": null,
+    "prefill_cpu_util": null,
+    "decode_cpu_util": null,
+    "temp_c_max": null,
+    "clock_mhz_avg": null,
+    "samples": 0,
+    "decode_energy_token_scope": "same timed token scope as decode_token_count; unavailable when hidden reasoning count is unknown"
+   },
+   "per_request_context_length": 273768,
+   "requested_total_context": 273768,
+   "load_parallel_capacity": null,
+   "context_policy": "provider_managed",
+   "load_reused": false,
+   "chars_per_token_after": 5.0844,
+   "model_configuration": {
+    "fingerprint_version": "wattever-model-configuration-v1",
+    "model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "request_model": {
+     "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+     "source": "requested_model_identifier"
+    },
+    "endpoint": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "provider": "openai",
+     "source": "unknown",
+     "scope": "public route identity; actual inference backend is not verified"
+    },
+    "quantization": {
+     "value": "oQ4e (Jundot)",
+     "source": "user_reported",
+     "user_reported": "oQ4e (Jundot)"
+    },
+    "engine": {
+     "value": "oMLX",
+     "source": "user_reported"
+    },
+    "engine_version": {
+     "value": "0.8.2 (local patch, jundot/omlx#5575)",
+     "source": "user_reported"
+    },
+    "model_revision": {
+     "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "source": "user_reported"
+    },
+    "model_source": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "kv_cache_dtype": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "reasoning": {
+     "requested": "none",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "mtp": {
+     "requested": "on",
+     "effective": "unknown",
+     "effective_source": "unknown",
+     "user_reported": "unknown"
+    },
+    "context_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "mtp_draft_tokens": {
+     "value": "unknown",
+     "source": "unknown"
+    },
+    "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c",
+   "mtp_source": "unknown; externally managed",
+   "context_control": "external",
+   "reasoning_control": "effective setting unknown; explicit standard effort request only",
+   "context_budget_source": "client planning estimate; not a verified server allocation",
+   "session_id": "fad23501b460"
+  }
+ ],
+ "corpus": {
+  "chars": 407860,
+  "approx_tokens": 88665,
+  "sha256": "ce2a239612d5937d317532040bd62253d9949fb2869e82d49bcd13dcb18f6ee5"
+ },
+ "schema_version": 2,
+ "$schema": "../benchmark.schema.json",
+ "application": {
+  "name": "Wattever",
+  "version": "2.6.1",
+  "protocol_version": "2"
+ },
+ "hardware": {
+  "os": {
+   "name": "unknown remote host",
+   "release": null,
+   "architecture": null
+  },
+  "cpu": {
+   "name": null,
+   "physical_cores": null,
+   "logical_cores": null
+  },
+  "system": {
+   "manufacturer": null,
+   "model": null,
+   "memory_bytes": null
+  },
+  "gpus": [],
+  "transfer_bandwidth": {
+   "schema_version": 1,
+   "captured_at": "2026-11-28T16:31:20.875687+00:00",
+   "scope": "benchmark_client",
+   "unit": "bytes_per_second",
+   "protocol": "wattever-transfer-v1",
+   "storage_to_ram": {
+    "status": "ok",
+    "bytes_per_second": 28165566896.189953,
+    "statistic": "median",
+    "samples": [
+     {
+      "bytes": 268435456,
+      "elapsed_s": 0.010518333000000019
+     },
+     {
+      "bytes": 268435456,
+      "elapsed_s": 0.009530624999999987
+     },
+     {
+      "bytes": 268435456,
+      "elapsed_s": 0.009042750000000016
+     }
+    ],
+    "method": "macos_f_nocache",
+    "file_bytes": 268435456,
+    "block_bytes": 8388608,
+    "queue_depth": 1,
+    "os_page_cache": "bypassed",
+    "storage_scope": "probe_directory_volume",
+    "volume": "results filesystem",
+    "note": "Sequential reads of a flushed temporary file on the selected volume (results volume by default). File creation is excluded. Device/controller caches may contribute; model files on other volumes need separate measurement."
+   },
+   "ram_copy_single": {
+    "status": "ok",
+    "bytes_per_second": 76643836253.97047,
+    "statistic": "median",
+    "samples": [
+     {
+      "bytes": 536870912,
+      "elapsed_s": 0.007070582999999991
+     },
+     {
+      "bytes": 536870912,
+      "elapsed_s": 0.007004750000000004
+     },
+     {
+      "bytes": 536870912,
+      "elapsed_s": 0.0069822080000000175
+     }
+    ],
+    "method": "native_memmove_disjoint_buffers",
+    "workers": 1,
+    "buffer_bytes_per_worker": 67108864,
+    "working_set_bytes": 134217728,
+    "copies_per_sample": 8,
+    "verified_readback": true,
+    "byte_accounting": "copied_payload",
+    "note": "Native RAM copy payload throughput. Each payload byte requires a source read and destination write; 2x this rate is logical read+write bandwidth, not measured DRAM bus traffic. Cache/write-allocation effects and worker count influence results."
+   },
+   "ram_copy_parallel": {
+    "status": "ok",
+    "bytes_per_second": 313347836402.4386,
+    "statistic": "median",
+    "samples": [
+     {
+      "bytes": 4294967296,
+      "elapsed_s": 0.019015375
+     },
+     {
+      "bytes": 4294967296,
+      "elapsed_s": 0.013706708000000012
+     },
+     {
+      "bytes": 4294967296,
+      "elapsed_s": 0.013450790999999962
+     }
+    ],
+    "method": "native_memmove_disjoint_buffers",
+    "workers": 8,
+    "buffer_bytes_per_worker": 67108864,
+    "working_set_bytes": 1073741824,
+    "copies_per_sample": 8,
+    "verified_readback": true,
+    "byte_accounting": "copied_payload",
+    "note": "Native RAM copy payload throughput. Each payload byte requires a source read and destination write; 2x this rate is logical read+write bandwidth, not measured DRAM bus traffic. Cache/write-allocation effects and worker count influence results."
+   },
+   "ram_to_vram_devices": [],
+   "ram_to_vram": {
+    "status": "unavailable",
+    "reason": "No NVIDIA sensor with a verified PCI bus mapping"
+   },
+   "provenance": "measured_before_session"
+  }
+ },
+ "measurement_scope": {
+  "phase_protocol": "observed-output-phases-v2",
+  "power_gpu_sensor_index": null,
+  "power_boundary": "unavailable for remote inference",
+  "runtime_gpu_placement": "unknown; externally managed",
+  "runtime_gpu_placement_source": "unknown",
+  "context_control": false,
+  "mtp_control": false,
+  "mtp_state": "unknown; configured by endpoint operator",
+  "hardware_attribution": "unknown remote host; client telemetry is not inference telemetry"
+ },
+ "classification": {
+  "hardware_class": "remote-unverified",
+  "gpu_names": [],
+  "platform": "remote-unverified"
+ },
+ "provider": {
+  "kind": "openai",
+  "label": "Local endpoint",
+  "model_management": "external",
+  "inference_location": "loopback",
+  "context_control": false,
+  "mtp_control": false
+ },
+ "measurement_client": {
+  "hardware": {
+   "metadata_schema_version": 1,
+   "collection": {
+    "scope": "benchmark_client",
+    "inference_server_hardware_verified": false,
+    "captured_at": "2026-11-28T16:31:20.477718+00:00",
+    "python_version": "3.9.6",
+    "policy": "Read-only allow-listed OS/driver probes without elevation; no unique device IDs, host names, network addresses or user paths."
+   },
+   "memory": {
+    "modules": [],
+    "module_count": null,
+    "installed_capacity_bytes": 103079215104,
+    "configured_clock_mhz_reported": [],
+    "channel_count": null,
+    "channel_topology": {
+     "status": "unavailable",
+     "source": null,
+     "method": null,
+     "captured_at": "2026-11-28T16:31:20.483874+00:00",
+     "channel_count": null,
+     "active_channel_count": null,
+     "populated_channel_count": null,
+     "reason": "This platform does not expose channel topology through the built-in probe."
+    },
+    "measured_bandwidth_gb_s": null,
+    "source": "sysctl",
+    "note": "Channel topology includes its source and detection method; populated channels do not verify active controller mode. Module count does not establish channels. Clocks are firmware/OS reports; measured transfer probes are stored separately."
+   },
+   "motherboard": {
+    "manufacturer": null,
+    "model": null
+   },
+   "firmware": {
+    "vendor": null,
+    "version": null
+   },
+   "storage": [
+    {
+     "model": "APPLE SSD AP1024Z",
+     "capacity_bytes": 1000555581440,
+     "interface": "NVMe"
+    }
+   ],
+   "os": {
+    "name": "Darwin",
+    "release": "27.2.0",
+    "architecture": "arm64"
+   },
+   "cpu": {
+    "name": "Apple M5 Ultra",
+    "physical_cores": 30,
+    "logical_cores": 30,
+    "architecture": "arm64",
+    "socket_count": null,
+    "max_clock_mhz_reported": null,
+    "source": "sysctl"
+   },
+   "system": {
+    "manufacturer": "Apple",
+    "model": "Mac17,15",
+    "memory_bytes": 103079215104
+   },
+   "gpus": [
+    {
+     "name": "Apple M5 Ultra",
+     "vendor": "sppci_vendor_Apple",
+     "memory_bytes": 103079215104,
+     "driver": null,
+     "sensor_index": 0,
+     "pcie": {
+      "generation_current": null,
+      "width_current": null,
+      "generation_max_reported": null,
+      "width_max_reported": null,
+      "link_encoding_ceiling_bytes_per_second": null,
+      "bandwidth_kind": "derived_one_direction_encoding_ceiling",
+      "measured_host_to_device_bytes_per_second": null,
+      "source": null,
+      "maximum_scope": "driver-reported platform/adapter limit; physical slot wiring and card lane capability are unverified",
+      "physical_slot": null,
+      "note": "Snapshot may show an idle downshift. Reported maxima can reflect platform limits and do not prove the card or physical slot supports that lane count. Encoding ceiling excludes packet/system overhead and is not measured transfer bandwidth."
+     },
+     "capabilities": {
+      "compute_capability_reported": null,
+      "power_limit_w_reported": null,
+      "compute_peaks": [],
+      "measured_memory_bandwidth_gb_s": null,
+      "note": "No FLOPS/TOPS or device-memory bandwidth measurement was performed. Model quantization bit width is not hardware arithmetic precision; peak compute also depends on operation, clock and sparsity."
+     },
+     "memory_architecture": "unified"
+    }
+   ]
+  },
+  "host": {
+   "cpu": "Apple M5 Ultra",
+   "cores_physical": 30,
+   "cores_logical": 30,
+   "ram_gb": 96.0,
+   "os": "macOS 27.2",
+   "os_build": "Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:58 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6050",
+   "python": "3.9.6",
+   "platform": "macos",
+   "machine_model": "Mac17,15"
+  },
+  "gpu": {
+   "name": "Apple M5 Ultra",
+   "vram_total_mb": 98304.0,
+   "driver": "27.2",
+   "power_limit_w": null,
+   "pcie_gen": "",
+   "compute_cap": "64-core GPU",
+   "power_readable": false,
+   "power_source": "none",
+   "power_note": "sudo: a password is required",
+   "memory_architecture": "unified",
+   "vendor": "apple",
+   "model_identifier": "Mac17,15"
+  }
+ },
+ "model_configurations": [
+  {
+   "fingerprint_version": "wattever-model-configuration-v1",
+   "model": {
+    "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+    "source": "requested_model_identifier"
+   },
+   "request_model": {
+    "value": "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp",
+    "source": "requested_model_identifier"
+   },
+   "endpoint": {
+    "id": "endpoint-local-24bb974dfaae",
+    "label": "Local endpoint",
+    "provider": "openai",
+    "source": "unknown",
+    "scope": "public route identity; actual inference backend is not verified"
+   },
+   "quantization": {
+    "value": "oQ4e (Jundot)",
+    "source": "user_reported",
+    "user_reported": "oQ4e (Jundot)"
+   },
+   "engine": {
+    "value": "oMLX",
+    "source": "user_reported"
+   },
+   "engine_version": {
+    "value": "0.8.2 (local patch, jundot/omlx#5575)",
+    "source": "user_reported"
+   },
+   "model_revision": {
+    "value": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+    "source": "user_reported"
+   },
+   "model_source": {
+    "value": "unknown",
+    "source": "unknown"
+   },
+   "kv_cache_dtype": {
+    "value": "unknown",
+    "source": "unknown"
+   },
+   "reasoning": {
+    "requested": "none",
+    "effective": "unknown",
+    "effective_source": "unknown",
+    "user_reported": "unknown"
+   },
+   "mtp": {
+    "requested": "on",
+    "effective": "unknown",
+    "effective_source": "unknown",
+    "user_reported": "unknown"
+   },
+   "context_tokens": {
+    "value": "unknown",
+    "source": "unknown"
+   },
+   "mtp_draft_tokens": {
+    "value": "unknown",
+    "source": "unknown"
+   },
+   "configuration_id": "ad9ea78f89d2037c26aa4a519f4e4668537002fb0da9d87c71fd29b06f0f052c"
+  }
+ ],
+ "reproducibility": {
+  "source": "user_reported",
+  "settings": {
+   "engine": "oMLX",
+   "engine_version": "0.8.2 (local patch, jundot/omlx#5575)",
+   "model_revision": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+   "quantization": "oQ4e (Jundot)"
+  }
+ },
+ "performance_claims": [],
+ "measurement_mode": "helper",
+ "active_session_id": "fad23501b460",
+ "sessions": [
+  {
+   "id": "fad23501b460",
+   "started_at": "2026-11-28T16:31:20+00:00",
+   "status": "completed",
+   "config": {
+    "provider": "openai",
+    "endpoint_label": "Local endpoint",
+    "endpoint_inference_local": false,
+    "endpoint_reasoning_effort": "none",
+    "models": [
+     "Jundot--Qwen3.6-35B-A3B-oQ4e-mtp"
+    ],
+    "concurrency_levels": [
+     1
+    ],
+    "sizes": [
+     512,
+     5000,
+     10000,
+     20000,
+     40000,
+     80000,
+     120000,
+     200000,
+     260000
+    ],
+    "max_tokens": 256,
+    "repeats": 1,
+    "gpu_offload": "provider_managed",
+    "fallback_on_failure": false,
+    "stop_model_after_failure": true,
+    "skip_after_timeout": false,
+    "context_headroom": 512,
+    "context_safety_fraction": 0.05,
+    "context_policy": "provider_managed",
+    "context_planner_version": 1,
+    "per_test_timeout_s": 3600,
+    "load_timeout_s": 900,
+    "warmup": true,
+    "disable_thinking": null,
+    "mtp_modes": [
+     "off"
+    ],
+    "power_interval_ms": 150,
+    "hardware_probe_policy": "auto",
+    "other_idle_w": 10.0,
+    "cpu_tdp_w": 25.0,
+    "label": "M5 Ultra 96GB · oMLX 0.8.2 · Qwen3.6-35B-A3B oQ4e-mtp · ctx 512–260k · 1 query · MTP on",
+    "notes": "Same single-query protocol as the Flash-Next oQ3e/oQ4e sweeps.",
+    "gpu_index": 0,
+    "temperature": 0,
+    "requested_mtp": "on",
+    "reproducibility": {
+     "engine": "oMLX",
+     "engine_version": "0.8.2 (local patch, jundot/omlx#5575)",
+     "model_revision": "Jundot/Qwen3.6-35B-A3B-oQ4e-mtp@1238597fa6806fa0d9e957d716104fea8b5808c9",
+     "quantization": "oQ4e (Jundot)"
+    },
+    "performance_claims": [],
+    "endpoint_id": "endpoint-local-24bb974dfaae",
+    "endpoint_identity": {
+     "id": "endpoint-local-24bb974dfaae",
+     "label": "Local endpoint",
+     "source": "unknown",
+     "service": "unknown",
+     "version": "unknown",
+     "location": "local",
+     "route_registry": "opaque_local_mapping",
+     "evidence": "service_not_identified",
+     "scope": "route identity; actual inference backend and host are not verified"
+    }
+   },
+   "application": {
+    "name": "Wattever",
+    "version": "2.6.1",
+    "protocol_version": "2"
+   },
+   "hardware": {
+    "os": {
+     "name": "unknown remote host",
+     "release": null,
+     "architecture": null
+    },
+    "cpu": {
+     "name": null,
+     "physical_cores": null,
+     "logical_cores": null
+    },
+    "system": {
+     "manufacturer": null,
+     "model": null,
+     "memory_bytes": null
+    },
+    "gpus": []
+   },
+   "measurement_scope": {
+    "phase_protocol": "observed-output-phases-v2",
+    "power_gpu_sensor_index": null,
+    "power_boundary": "unavailable for remote inference",
+    "runtime_gpu_placement": "unknown; externally managed",
+    "runtime_gpu_placement_source": "unknown",
+    "context_control": false,
+    "mtp_control": false,
+    "mtp_state": "unknown; configured by endpoint operator",
+    "hardware_attribution": "unknown remote host; client telemetry is not inference telemetry"
+   },
+   "lms_version": null,
+   "retry_failed": false,
+   "rerun_existing": false,
+   "transfer_bandwidth": {
+    "schema_version": 1,
+    "captured_at": "2026-11-28T16:31:20.875687+00:00",
+    "scope": "benchmark_client",
+    "unit": "bytes_per_second",
+    "protocol": "wattever-transfer-v1",
+    "storage_to_ram": {
+     "status": "ok",
+     "bytes_per_second": 28165566896.189953,
+     "statistic": "median",
+     "samples": [
+      {
+       "bytes": 268435456,
+       "elapsed_s": 0.010518333000000019
+      },
+      {
+       "bytes": 268435456,
+       "elapsed_s": 0.009530624999999987
+      },
+      {
+       "bytes": 268435456,
+       "elapsed_s": 0.009042750000000016
+      }
+     ],
+     "method": "macos_f_nocache",
+     "file_bytes": 268435456,
+     "block_bytes": 8388608,
+     "queue_depth": 1,
+     "os_page_cache": "bypassed",
+     "storage_scope": "probe_directory_volume",
+     "volume": "results filesystem",
+     "note": "Sequential reads of a flushed temporary file on the selected volume (results volume by default). File creation is excluded. Device/controller caches may contribute; model files on other volumes need separate measurement."
+    },
+    "ram_copy_single": {
+     "status": "ok",
+     "bytes_per_second": 76643836253.97047,
+     "statistic": "median",
+     "samples": [
+      {
+       "bytes": 536870912,
+       "elapsed_s": 0.007070582999999991
+      },
+      {
+       "bytes": 536870912,
+       "elapsed_s": 0.007004750000000004
+      },
+      {
+       "bytes": 536870912,
+       "elapsed_s": 0.0069822080000000175
+      }
+     ],
+     "method": "native_memmove_disjoint_buffers",
+     "workers": 1,
+     "buffer_bytes_per_worker": 67108864,
+     "working_set_bytes": 134217728,
+     "copies_per_sample": 8,
+     "verified_readback": true,
+     "byte_accounting": "copied_payload",
+     "note": "Native RAM copy payload throughput. Each payload byte requires a source read and destination write; 2x this rate is logical read+write bandwidth, not measured DRAM bus traffic. Cache/write-allocation effects and worker count influence results."
+    },
+    "ram_copy_parallel": {
+     "status": "ok",
+     "bytes_per_second": 313347836402.4386,
+     "statistic": "median",
+     "samples": [
+      {
+       "bytes": 4294967296,
+       "elapsed_s": 0.019015375
+      },
+      {
+       "bytes": 4294967296,
+       "elapsed_s": 0.013706708000000012
+      },
+      {
+       "bytes": 4294967296,
+       "elapsed_s": 0.013450790999999962
+      }
+     ],
+     "method": "native_memmove_disjoint_buffers",
+     "workers": 8,
+     "buffer_bytes_per_worker": 67108864,
+     "working_set_bytes": 1073741824,
+     "copies_per_sample": 8,
+     "verified_readback": true,
+     "byte_accounting": "copied_payload",
+     "note": "Native RAM copy payload throughput. Each payload byte requires a source read and destination write; 2x this rate is logical read+write bandwidth, not measured DRAM bus traffic. Cache/write-allocation effects and worker count influence results."
+    },
+    "ram_to_vram_devices": [],
+    "ram_to_vram": {
+     "status": "unavailable",
+     "reason": "No NVIDIA sensor with a verified PCI bus mapping"
+    },
+    "provenance": "measured_before_session"
+   },
+   "idle": {
+    "gpu_w": null,
+    "system_w_est": null,
+    "cpu_util": null,
+    "cpu_w": null,
+    "vram_mb": null,
+    "source": "unavailable_remote",
+    "baseline_kind": "externally managed model remains loaded; no verified idle baseline"
+   },
+   "power_source": "unavailable_remote",
+   "finished_at": "2026-11-28T16:35:53+00:00"
+  }
+ ],
+ "hardware_probe": {
+  "policy": "auto",
+  "status": "measured",
+  "source": "new_capture",
+  "measured_this_session": true,
+  "captured_at": "2026-11-28T16:31:20.875687+00:00"
+ },
+ "idle": {
+  "gpu_w": null,
+  "system_w_est": null,
+  "cpu_util": null,
+  "cpu_w": null,
+  "vram_mb": null,
+  "source": "unavailable_remote",
+  "baseline_kind": "externally managed model remains loaded; no verified idle baseline"
+ },
+ "power_source": "unavailable_remote",
+ "finished_at": "2026-11-28T16:35:53+00:00",
+ "remaining_tests": 0,
+ "evaluation_set": {
+  "id": "set-20261130-140752-c2b5171d",
+  "profile": "custom",
+  "profile_version": 5,
+  "step": "speed",
+  "label": "M5 Ultra 96 GB · oMLX 0.8.2 · Qwen3.6-35B-A3B oQ4e · MTP on · reasoning none"
+ }
+}

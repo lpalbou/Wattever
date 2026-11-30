@@ -1,0 +1,57 @@
+{
+ "benchmark_kind": "evaluation_set",
+ "schema_version": 1,
+ "id": "set-20261130-140752-c2b5171d",
+ "created_at": "2026-11-30T14:07:52.180648+00:00",
+ "status": "completed",
+ "label": "M5 Ultra 96 GB · oMLX 0.8.2 · Qwen3.6-35B-A3B oQ4e · MTP on · reasoning none",
+ "profile": "custom",
+ "profile_version": 5,
+ "steps": [
+  {
+   "kind": "speed",
+   "step": "speed",
+   "run_id": "20261128-163119_apple-m5-ultra_9c62db0d37"
+  },
+  {
+   "kind": "speed",
+   "step": "speed",
+   "run_id": "20261129-150109_apple-m5-ultra_a00e9041e8"
+  },
+  {
+   "kind": "speed",
+   "step": "speed",
+   "run_id": "20261130-083412_apple-m5-ultra_91c8b9d995"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-144209-1358519979",
+   "step": "ifeval-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-144749-9db1eac5fc",
+   "step": "mmlu-pro-direct-balanced1400-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-73513170c4fd5e42ae352fd9680b1bca",
+   "step": "longbench-v2-le64k-v3"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-4e1de76328bbcbcfbc0ac3ccdaf532c3",
+   "step": "aime-2025-2026-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-155157-6eae702791",
+   "step": "bfcl-v4-ast600-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-155437-6c35759b5f",
+   "step": "supergpqa-hard600-v2"
+  }
+ ]
+}

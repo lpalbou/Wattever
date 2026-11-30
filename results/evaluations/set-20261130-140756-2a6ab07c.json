@@ -1,0 +1,42 @@
+{
+ "benchmark_kind": "evaluation_set",
+ "schema_version": 1,
+ "id": "set-20261130-140756-2a6ab07c",
+ "created_at": "2026-11-30T14:07:56.261941+00:00",
+ "status": "completed",
+ "label": "M5 Ultra 96 GB · oMLX 0.8.2 · Ling-3.0-flash oQ4 · reasoning low",
+ "profile": "custom",
+ "profile_version": 5,
+ "steps": [
+  {
+   "kind": "capability",
+   "run_id": "cap-20261129-131655-3e7ea62c9d",
+   "step": "ifeval-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-163601-73ccb1dc7d",
+   "step": "mmlu-pro-direct-balanced1400-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-3acc1ad3a290c0633cd517f68365b510",
+   "step": "longbench-v2-le64k-v3"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-9534e37d7c93bd123c821aa5d80d0865",
+   "step": "aime-2025-2026-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-225129-85762fcb12",
+   "step": "bfcl-v4-ast600-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261128-230709-e1bdc2edea",
+   "step": "supergpqa-hard600-v2"
+  }
+ ]
+}

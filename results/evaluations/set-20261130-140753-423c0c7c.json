@@ -1,0 +1,52 @@
+{
+ "benchmark_kind": "evaluation_set",
+ "schema_version": 1,
+ "id": "set-20261130-140753-423c0c7c",
+ "created_at": "2026-11-30T14:07:53.020869+00:00",
+ "status": "completed",
+ "label": "M5 Ultra 96 GB · oMLX 0.8.2 · KAT-Coder-V2.5-Dev OptiQ 4-bit · reasoning none",
+ "profile": "custom",
+ "profile_version": 5,
+ "steps": [
+  {
+   "kind": "speed",
+   "step": "speed",
+   "run_id": "20261130-053710_apple-m5-ultra_746f42ce45"
+  },
+  {
+   "kind": "speed",
+   "step": "speed",
+   "run_id": "20261130-084615_apple-m5-ultra_6d72fc90e2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261130-053822-2b027292ba",
+   "step": "ifeval-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261130-054602-417f451c9f",
+   "step": "mmlu-pro-direct-balanced1400-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-ba5296747708cba0ac52400d0277504b",
+   "step": "longbench-v2-le64k-v3"
+  },
+  {
+   "kind": "capability",
+   "run_id": "regrade-4ff1f20c6b52d793b241a494d6590826",
+   "step": "aime-2025-2026-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261130-071404-161db2e1d3",
+   "step": "bfcl-v4-ast600-v2"
+  },
+  {
+   "kind": "capability",
+   "run_id": "cap-20261130-071844-c96b6ab94d",
+   "step": "supergpqa-hard600-v2"
+  }
+ ]
+}
