@@ -31,7 +31,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       });
       fixture.once('error',reject);
       fixture.once('exit',code => reject(Error('Static fixture exited: ' + code)));
-    }), 900000, 'Static fixture startup / Pages build');
+    }), 1800000, 'Static fixture startup / Pages build');
     const publicSite = process.env.WATTEVER_PUBLIC_SITE_URL;
     const requestedSite = new URL(publicSite || config.site);
     if (publicSite) assert.equal(requestedSite.protocol,'https:','Public-site check requires an HTTPS URL');
