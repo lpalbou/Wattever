@@ -8,8 +8,7 @@ energy each engine needs for the same batch. See [concurrency comparisons](concu
 batch, per-request and end-to-end rates are defined, and [measurements](measurements.md) for metric
 sources.
 
-[Wattever run, 82,960-token pool](../results/runs/20261120-180306_rtx-5070-ti_f7bfac8a77.json)
-· [Wattever run, 188,832-token pool](../results/runs/20261120-191559_rtx-5070-ti_b78375c125.json)
+[Wattever vLLM benchmark](../results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) (merges the 82,960- and 188,832-token pool runs 20261120-180306 and 20261120-191559; where a test was measured more than once, the newest measurement is shown and the earlier ones are kept in the file's previous attempts)
 · [LM Studio baseline](../results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged; source run 20261119-185313_rtx-5070-ti_4365041ded)
 · [Long-prompt sweep](../results/aggregates/vllm-two-5070-ti-long-prompts.csv)
 · [Prefix reuse probe](../results/aggregates/vllm-two-5070-ti-prefix-reuse.csv)

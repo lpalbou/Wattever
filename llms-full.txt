@@ -300,7 +300,7 @@ The split tool writes `results/evaluations/<set-id>.json`, `results/runs/<id>.js
 
 Use `?compare=<benchmark-id>,<benchmark-id>#results` on a source-checkout helper or the hosted site to open two to eight catalog entries together. The link selects their shared model IDs, one concurrent client, both speculative-decoding modes, and separate prefill/decode charts for each model. Choose other metrics or query counts in Results. All referenced benchmark IDs must exist in that catalog; a link containing unknown IDs is ignored without fetching arbitrary resources.
 
-For example, [compare the single and dual RTX 5070 Ti configurations](https://lpalbou.github.io/Wattever/?compare=20261102-041639_rtx-5070-ti_6b6060174b,20261103-100532_rtx-5070-ti_0a91ddc850#results). Shared model IDs do not establish identical weights or settings: review quantization, engine, reasoning, MTP, token counts and timing definitions. The [dual-card report](docs/two-5070-ti-comparison.md) covers 180 attempted normal cases, with 179 successes and one native Qwen35 timeout, and 13 shared model IDs against the single-PNY benchmark. Standalone diagnostics and profiled captures remain separate. Historical LM Studio localhost timings and explicit-IPv4 timings retain their observations, without a guessed latency correction.
+For example, [compare the single and dual RTX 5070 Ti configurations](https://lpalbou.github.io/Wattever/?compare=20261102-041639_rtx-5070-ti_6b6060174b,20261118-022333_rtx-5070-ti_45ef464dd3#results). Shared model IDs do not establish identical weights or settings: review quantization, engine, reasoning, MTP, token counts and timing definitions. The [dual-card report](docs/two-5070-ti-comparison.md) covers 180 attempted normal cases, with 179 successes and one native Qwen35 timeout, and 13 shared model IDs against the single-PNY benchmark. Standalone diagnostics and profiled captures remain separate. Historical LM Studio localhost timings and explicit-IPv4 timings retain their observations, without a guessed latency correction.
 
 Selected primary conditions remain selected when consolidation creates engine-specific views. Explicitly cleared selections and engine or storage subsets retain their choices. Partial experiment metadata identifies planned cases that have no observations.
 
@@ -3771,7 +3771,8 @@ while Gemma E2B retained a large regression. These are comparisons of complete
 observed configurations: endpoint transport, automatic placement and host-memory
 registration also affect their interpretation.
 
-[Two-card raw measurements](results/runs/20261103-100532_rtx-5070-ti_0a91ddc850.json)
+[Two-card raw measurements: LM Studio](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json)
+· [native Strata](results/runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json)
 · [Single-PNY baseline](results/runs/20261102-041639_rtx-5070-ti_6b6060174b.json)
 · [Mixed-card baseline](results/runs/20261102-175334_rtx-5070-ti_9116ad932f.json)
 · [Every paired case and eligibility gate](results/aggregates/two-5070-ti-paired-cases.csv)
@@ -4532,8 +4533,7 @@ energy each engine needs for the same batch. See [concurrency comparisons](docs/
 batch, per-request and end-to-end rates are defined, and [measurements](docs/measurements.md) for metric
 sources.
 
-[Wattever run, 82,960-token pool](results/runs/20261120-180306_rtx-5070-ti_f7bfac8a77.json)
-· [Wattever run, 188,832-token pool](results/runs/20261120-191559_rtx-5070-ti_b78375c125.json)
+[Wattever vLLM benchmark](results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) (merges the 82,960- and 188,832-token pool runs 20261120-180306 and 20261120-191559; where a test was measured more than once, the newest measurement is shown and the earlier ones are kept in the file's previous attempts)
 · [LM Studio baseline](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged; source run 20261119-185313_rtx-5070-ti_4365041ded)
 · [Long-prompt sweep](results/aggregates/vllm-two-5070-ti-long-prompts.csv)
 · [Prefix reuse probe](results/aggregates/vllm-two-5070-ti-prefix-reuse.csv)
@@ -4736,11 +4736,11 @@ upstream tickets came out of the work. It links the benchmark files published fo
 
 | Engine | Model | Coverage | File |
 |---|---|---|---|
-| vLLM | Qwen3.8 27B NVFP4 | 512 to 100k tokens, 1 and 2 queries, 2 repeats, 188,032-token context | [20261123-145025](results/runs/20261123-145025_rtx-5070-ti_c1f667eefc.json) |
+| vLLM | Qwen3.8 27B NVFP4 | 512 to 100k tokens, 1 and 2 queries, 2 repeats, 188,032-token context | [20261123-145025](results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) (merged vLLM benchmark) |
 | vLLM | Inkling 2 Mini | 512 to 260k tokens, 1 and 2 queries, 2 repeats | [20261123-140703](results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) |
-| Strata 0.1.52 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-214021](results/runs/20261121-214021_rtx-5070-ti_46aec758b2.json) |
+| Strata 0.1.52 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-214021](results/runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json) (merged Strata benchmark) |
 | Basalt 0.5.0 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-205631](results/runs/20261121-205631_rtx-5070-ti_7a23bf4549.json) |
-| LM Studio | Qwen3.8 27B Q4_K_M, Q3_K_XL and IQ4_XS | 512 to 40k tokens, 1 to 8 queries, MTP off and on | [20261119-185313](results/runs/20261119-185313_rtx-5070-ti_4365041ded.json) |
+| LM Studio | Qwen3.8 27B Q4_K_M, Q3_K_XL and IQ4_XS | 512 to 40k tokens, 1 to 8 queries, MTP off and on | [20261119-185313](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged LM Studio benchmark) |
 | LM Studio and Strata | 15 models | 512 to 100k tokens, 1 and 2 queries | [20261118-022333](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) |
 
 The hosted [Results view](https://lpalbou.github.io/Wattever/#results) lists them under GeForce RTX
@@ -5398,9 +5398,32 @@ Canonical source: [CHANGELOG.md](CHANGELOG.md)
 
 # Changelog
 
+## Unreleased
+
+- Capabilities opens on a leaderboard of every evaluation card, one row per configuration (model, quantization and reasoning). Its columns are the six suites, the mean, the evaluation time and the speed of the same model, machine and engine.
+  - The mean scores every row on the questions all visible configurations share, because quick and full subsets differ.
+  - Clicking a score opens its questions and answers.
+  - The page has three tabs: **Overview**, **Models** (one configuration, its six suites, then question by question) and **Compare**. Compare shows the chosen configurations side by side against a baseline, suite by suite, with paired differences on shared questions, questions gained and lost, significance and evaluation-time ratios.
+  - `GET /api/capabilities/overview` serves the table from a summary index in `results/.index/` that is rebuilt only for changed files. Listing capability results drops from about 6.6 s to 50 ms.
+- Merge suggestions in Results only propose benchmarks of one engine on one machine. Different engines on the same computer stay separate benchmarks.
+- `Wattever.command --power` asks for the administrator password straight away to record watts on macOS. The "Watts not recorded" notice now gives that command.
+- Results gains **Clear selection** and a larger refresh button.
+- Reorganises the published library: one speed benchmark per machine and engine, with sessions that mixed engines split per engine, and one capability card per model, quantization and reasoning setting. Superseded capability results move to `results/archives/superseded-capabilities/` with an index.
+- Publishes new M5 Ultra evaluations:
+  - Qwen4-35B-A3B with reasoning off, low and high;
+  - Qwen3.8-Flash-Next oQ3e at xhigh;
+  - MiniCPM5-15B-A2.5B with reasoning off and low;
+  - Gemma 4 E4B (MLX 4-bit);
+  - Spark-X2.6-4B (MLX);
+  - partial GLM-5.3-Flash and MiniMax-M3.1-Flash runs;
+  - Claude Haiku, Claude Sonnet and GPT-6.1 Terra at reasoning low;
+  - cache-off speed measurements of the M5 Ultra models.
+
 ## 2.7.0 - 2026-11-29
 
 - Adds a [one-time repair for historical capability captures](docs/capabilities.md#one-time-repair-of-pre-v5-captures). It installs standalone reference-graded LongBench results and prepares blind AIME review packets from completed local captures. A complete AIME review ledger can be installed as its own comparable, auditable result.
+- Publishes 24 [M5 Ultra and cloud evaluation sets](results/2026-11-30-m5-ultra-cloud-quick-sets.md): Qwen3.8-Flash-Next (reasoning off, low, medium), Qwen3.8-27B, Qwen3.6-35B-A3B, KAT-Coder-V2.5, Inkling 2 Mini, Ling-3.0-flash, LFM2/LFM2.5/LFM3 and Spark on oMLX or LM Studio, and Claude and GPT models through their APIs, with reference-graded LongBench, blind-reviewed AIME and a 1–8 request concurrency sweep.
+- Fixes the one-time repair reading its own repaired copies (`regrade-*.json`) as historical captures on later runs. It asked again for blind AIME reviews of results it had already installed and wrote a review packet for each.
 - Guided profile version 5 uses the LongBench v2 authors' pinned answer extractor. The offline capability audit compares saved LongBench and MMLU-Pro answers against pinned extractors and supports blind review of AIME answers. LongBench can also be exported as a standalone regraded result with provenance.
 - Guided Quick and Full speed tests cover one query and two simultaneous queries at every prompt length; Full measures each speed case twice. Profile version 2 records these settings while resumed evaluations preserve their saved workload. The guide shows concurrency, repeats and measured test counts, with readable, color-coded capability cards.
 - Adds elapsed-time feedback for startup, benchmark-option preparation and helper connections, with guidance for longer waits. Setup names include every detected GPU, per-card VRAM, CPU and installed RAM; matching GPUs are grouped with their count.
@@ -5581,6 +5604,9 @@ grading, public identities and independent audit import.
 
 The [Gemma 4 E4B and Qwen3.5 9B evaluation sets](results/2026-11-29-gemma-e4b-qwen-9b.md)
 include their speed results, reference-graded LongBench and blind-reviewed AIME.
+The [M5 Ultra and cloud quick evaluation sets](results/2026-11-30-m5-ultra-cloud-quick-sets.md)
+add 24 sets (local models on oMLX, cloud models through their APIs) with the same
+repaired grading and a concurrency sweep of five local models.
 
 One benchmark is one JSON file in `runs/`. A session contains every model,
 prompt size, concurrency level, repeat and failure measured for one machine
@@ -5612,8 +5638,8 @@ board energy. Its [case CSV](results/aggregates/5070-plus-5060-comparison.csv) a
 preserve outcomes, token-matching qualifications and the declared power boundaries.
 The report states which native Strata grids remain unmeasured.
 
-The [dual RTX 5070 Ti dataset](results/runs/20261103-100532_rtx-5070-ti_0a91ddc850.json)
-contains 144 LM Studio and 36 native Strata cases, with 179 successes and one
+The dual RTX 5070 Ti dataset ([LM Studio](results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json),
+[native Strata](results/runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json)) contains 144 LM Studio and 36 native Strata cases, with 179 successes and one
 native Qwen35 timeout. One measured repeat per condition is retained. The
 [two-card report](docs/two-5070-ti-comparison.md) provides paired tables,
 per-model prefill/decode/energy graphs and explicit timing and residency limits.

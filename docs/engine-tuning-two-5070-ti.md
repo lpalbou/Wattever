@@ -20,11 +20,11 @@ upstream tickets came out of the work. It links the benchmark files published fo
 
 | Engine | Model | Coverage | File |
 |---|---|---|---|
-| vLLM | Qwen3.8 27B NVFP4 | 512 to 100k tokens, 1 and 2 queries, 2 repeats, 188,032-token context | [20261123-145025](../results/runs/20261123-145025_rtx-5070-ti_c1f667eefc.json) |
+| vLLM | Qwen3.8 27B NVFP4 | 512 to 100k tokens, 1 and 2 queries, 2 repeats, 188,032-token context | [20261123-145025](../results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) (merged vLLM benchmark) |
 | vLLM | Inkling 2 Mini | 512 to 260k tokens, 1 and 2 queries, 2 repeats | [20261123-140703](../results/runs/20261123-140703_rtx-5070-ti_c7f2953a3f.json) |
-| Strata 0.1.52 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-214021](../results/runs/20261121-214021_rtx-5070-ti_46aec758b2.json) |
+| Strata 0.1.52 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-214021](../results/runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json) (merged Strata benchmark) |
 | Basalt 0.5.0 | Qwen3.8 Flash-Next UD-IQ4_XS | 512 to 200k tokens, 1 query, 2 repeats, NVMe | [20261121-205631](../results/runs/20261121-205631_rtx-5070-ti_7a23bf4549.json) |
-| LM Studio | Qwen3.8 27B Q4_K_M, Q3_K_XL and IQ4_XS | 512 to 40k tokens, 1 to 8 queries, MTP off and on | [20261119-185313](../results/runs/20261119-185313_rtx-5070-ti_4365041ded.json) |
+| LM Studio | Qwen3.8 27B Q4_K_M, Q3_K_XL and IQ4_XS | 512 to 40k tokens, 1 to 8 queries, MTP off and on | [20261119-185313](../results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) (merged LM Studio benchmark) |
 | LM Studio and Strata | 15 models | 512 to 100k tokens, 1 and 2 queries | [20261118-022333](../results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json) |
 
 The hosted [Results view](https://lpalbou.github.io/Wattever/#results) lists them under GeForce RTX

@@ -92,8 +92,16 @@ def build_capability_catalog(output, root=ROOT):
         original = json.loads(subprocess.check_output(["git", "show", "HEAD:" + name], cwd=root).decode("utf-8"))
         validated = capabilities.validate_import(original)
         if original["id"] != Path(name).stem: raise ValueError("Capability filename does not match run ID.")
-        exported = capabilities.export_run(validated)
-        capabilities.validate_import(exported)
+        exported = validated  # validate_import re-scores the original and returns its public projection
+        # The committed original was fully re-scored above. The public copy withholds answers that look like
+        # private details (paths, addresses, e-mails): mostly maths slashes or URLs quoted from LongBench
+        # documents. Those rows cannot be re-scored from the copy itself, so only copies without them are
+        # validated again; the others keep their recorded scores and are marked audit_response_redacted.
+        # BFCL tool-call arguments that quote such details are withheld the same way.
+        altered = any(row.get("audit_response_redacted") or row.get("tool_calls") != source.get("tool_calls")
+                      for row, source in zip(exported.get("results") or [], original.get("results") or []))
+        if not altered:
+            capabilities.validate_import(exported)
         raw = (json.dumps(exported, ensure_ascii=False, allow_nan=False, indent=1) + "\n").encode("utf-8")
         (folder / (original["id"] + ".json")).write_bytes(raw)
         summary = {key: exported.get(key) for key in ("id", "label", "created_at", "status", "configuration_id", "model_configuration", "evaluation_key", "suite_id", "suite_version", "suite_digest", "summary")}

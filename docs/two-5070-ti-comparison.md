@@ -12,7 +12,8 @@ while Gemma E2B retained a large regression. These are comparisons of complete
 observed configurations: endpoint transport, automatic placement and host-memory
 registration also affect their interpretation.
 
-[Two-card raw measurements](../results/runs/20261103-100532_rtx-5070-ti_0a91ddc850.json)
+[Two-card raw measurements: LM Studio](../results/runs/20261118-022333_rtx-5070-ti_45ef464dd3.json)
+· [native Strata](../results/runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json)
 · [Single-PNY baseline](../results/runs/20261102-041639_rtx-5070-ti_6b6060174b.json)
 · [Mixed-card baseline](../results/runs/20261102-175334_rtx-5070-ti_9116ad932f.json)
 · [Every paired case and eligibility gate](../results/aggregates/two-5070-ti-paired-cases.csv)

@@ -41,8 +41,8 @@ board energy. Its [case CSV](aggregates/5070-plus-5060-comparison.csv) and
 preserve outcomes, token-matching qualifications and the declared power boundaries.
 The report states which native Strata grids remain unmeasured.
 
-The [dual RTX 5070 Ti dataset](runs/20261103-100532_rtx-5070-ti_0a91ddc850.json)
-contains 144 LM Studio and 36 native Strata cases, with 179 successes and one
+The dual RTX 5070 Ti dataset ([LM Studio](runs/20261118-022333_rtx-5070-ti_45ef464dd3.json),
+[native Strata](runs/20261103-100532_rtx-5070-ti_0a91ddc850-strata.json)) contains 144 LM Studio and 36 native Strata cases, with 179 successes and one
 native Qwen35 timeout. One measured repeat per condition is retained. The
 [two-card report](../docs/two-5070-ti-comparison.md) provides paired tables,
 per-model prefill/decode/energy graphs and explicit timing and residency limits.
