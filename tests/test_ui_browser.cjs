@@ -110,6 +110,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await delay(100);
     }
     await check('!!document.querySelector("#run-detail h3")', 'UI boots');
+    // The first result heading can render just before the library finishes loading; give it time on slow runners.
+    for (let attempt = 0; attempt < 50 && !await evaluate('document.querySelector("#app-loading").hidden'); attempt++) await delay(100);
     await check('document.querySelector("#app-loading").hidden', 'Startup feedback clears after the library loads');
     await send('Page.removeScriptToEvaluateOnNewDocument', {identifier:loadingScript});
     // The page opens without contacting any inference engine: nothing is listed until Connect is clicked.
@@ -870,14 +872,14 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await check('document.querySelector("#chart-key").textContent.includes("Mixed configuration test") && new Set(window.__lastSeries.map(series=>series.color)).size===1 && new Set(window.__lastSeries.map(series=>series.marker)).size===2 && window.__lastSeries.length===2 && window.__lastSeries.map(series=>series.points[0]?.y).sort((a,b)=>a-b).join() === "10,20" && document.querySelector("#chart-key").textContent.includes("config-alpha") && document.querySelector("#chart-key").textContent.includes("config-beta")', 'Colouring by model still identifies the parent benchmark and keeps recorded conditions separate by marker');
     await evaluate('showResultsView("table")');
     await check('(()=>{const rows=[...document.querySelectorAll("#results-table tbody tr")].map(row=>row.textContent);return rows.some(row=>row.includes("10")) && rows.some(row=>row.includes("20")) && !rows.some(row=>/\\b15(?:\\.0+)?\\b/.test(row))})()', 'The table retains separate same-workload measurements rather than a mixed median');
-    // Merging: one machine, two engines. The helper explains, the operator confirms, and undo restores both files.
+    // Merging: one machine, two engines, chosen by the operator (never suggested). The helper explains, the operator confirms, and undo restores both files.
     await evaluate(`(async()=>{
       await fetch('/test/merge-pair',{method:'POST'});
       state.env.capabilities.merge=true;state.compare=new Set();state.selected=null;state.conditions=null;state.visibleModels=null;
       showResultsView('summary');await loadRuns();
     })()`);
-    for(let attempt=0;attempt<100 && !await evaluate('!!document.querySelector("#merge-suggested")');attempt++) await delay(50);
-    await check('!document.querySelector("#merge-bar").hidden && /LM Studio \\+ Strata.*ran on 2× RTX 5070 Ti/.test(document.querySelector("#merge-bar").textContent) && document.querySelector("#merge-suggested").textContent.includes("Merge 2 benchmarks")', 'The library suggests merging two engines measured on one machine');
+    await delay(500);
+    await check('!document.querySelector("#merge-suggested")', 'Two engines measured on one machine are not suggested for merging: each engine keeps its own benchmark');
     await evaluate('(async()=>{await selectRun(state.runs.find(run=>!run.id.startsWith("merge-")).id);const box=document.querySelector(\'[data-run-select="merge-lm"]\');box.checked=true;box.dispatchEvent(new Event("change"));})()');
     for(let attempt=0;attempt<100 && !await evaluate('!!document.querySelector("#merge-ticked")');attempt++) await delay(50);
     await evaluate('document.querySelector("#merge-ticked").click()');

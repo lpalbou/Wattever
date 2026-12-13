@@ -140,6 +140,7 @@
   }
   function route() {
     const hash = location.hash.slice(1);
+    if (state.view === 'classic') return;  // no evaluation cards: the classic explorer handles its own links
     if (hash.startsWith('cap/run/')) return void openRun(decodeURIComponent(hash.slice('cap/run/'.length)),false);
     if (hash === 'cap/compare') return setView('compare',false);
     if (hash === 'cap/models') return void openCard(null,null,false);
@@ -261,8 +262,25 @@
   function render() {
     const section = $('#cap-overview');
     if (!section) return;
-    if (state.error && !state.data) { section.innerHTML = `<p class="cap-notice">The overview is unavailable: ${esc(state.error)}</p>`; return; }
+    // Without evaluation cards (no overview, or only individual results), keep the classic explorer: the
+    // library of saved results beside the result dashboard.
+    if ((state.error && !state.data) || (state.data && !cards().length)) {
+      state.view = 'classic';
+      section.hidden = true;
+      const tabs = $('#cap-subtabs'), explorer = $('#cap-explorer'), compare = $('#cap-compare');
+      if (tabs) tabs.hidden = true;
+      if (compare) compare.hidden = true;
+      if (explorer) { explorer.hidden = false; explorer.classList.add('ov-browsing'); }
+      renderDock();
+      return;
+    }
     if (!state.data) return;
+    if (state.view === 'classic') {  // cards appeared (for example after a refresh)
+      state.view = 'overview';
+      const tabs = $('#cap-subtabs'); if (tabs) tabs.hidden = false;
+      $('#cap-explorer')?.classList.remove('ov-browsing');
+      setView('overview',false);
+    }
     const visible = filterCards(cards(),state.filters), common = commonMeans(visible,suites()), sorted = sortCards(visible,state.sort,common);
     const baseline = state.baseline ? byId(state.baseline) : null;
     const maximum = Math.max(0,...visible.map(card => card.eval_time_s || 0));
