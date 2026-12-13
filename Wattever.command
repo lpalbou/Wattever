@@ -4,7 +4,9 @@
 # Silicon means running `powermetrics`, which requires root.
 #
 # If this will not open from Finder, make it executable once:
-#     chmod +x "Launch GPU Benchmark.command"
+#     chmod +x Wattever.command
+#
+# ./Wattever.command --power   skips the question and asks for the password straight away.
 
 cd "$(dirname "$0")" || exit 1
 printf '\033]0;LLM GPU Benchmark\007'
@@ -52,7 +54,7 @@ echo "  Power measurement (GPU + CPU watts) needs administrator rights,"
 echo "  because macOS only exposes power readings through powermetrics."
 echo "  Speed measurements do not need it."
 echo
-read -r -p "  Measure power? [Y/n] " REPLY_POWER
+if [ "$1" = "--power" ]; then REPLY_POWER=y; else read -r -p "  Measure power? [Y/n] " REPLY_POWER; fi
 case "$REPLY_POWER" in
   [Nn]*)
     echo "  Continuing without power measurement."

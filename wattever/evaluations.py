@@ -234,19 +234,27 @@ def _step_summary(step, run):
     return out
 
 
-def describe(manifest):
+def describe(manifest, index=None):
+    """index: {run_id: capability index entry}; capability steps then avoid reading whole result files."""
     out = copy.deepcopy(manifest)
-    out["steps"] = [_step_summary(step, _load_result(step)) for step in manifest["steps"]]
+    steps = []
+    for step in manifest["steps"]:
+        entry = (index or {}).get(step.get("run_id")) if step["kind"] == "capability" else None
+        run = {"status": entry["status"], "summary": entry["summary_view"].get("summary")} if entry else _load_result(step)
+        steps.append(_step_summary(step, run))
+    out["steps"] = steps
     return out
 
 
 def list_sets():
     if not os.path.isdir(SETS_DIR): return []
+    from . import capability_overview
+    index = capability_overview.capability_entries()
     sets = []
     for name in os.listdir(SETS_DIR):
         if not name.endswith(".json") or not SET_ID.fullmatch(name[:-5]): continue
         try:
-            sets.append(describe(load_manifest(name[:-5])))
+            sets.append(describe(load_manifest(name[:-5]), index))
         except (OSError, ValueError):
             continue
     return sorted(sets, key=lambda item: item.get("created_at", ""), reverse=True)

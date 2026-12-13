@@ -54,10 +54,10 @@ const plan = (runs, extra = {}) => ({ok: false, run_ids: runs.map(item => item.i
     {key: "old:2", machine: "Old PC", engines: ["LM Studio", "Strata"], run_ids: ["lm", "gone"]},
     {key: "pc:2", machine: "2× RTX <5070>", engines: ["LM Studio", "Strata"], run_ids: ["lm", "strata"]},
     {key: "mac:2", machine: "Mac", engines: ["LM Studio", "MLX LM"], run_ids: ["mac", "lm"]}]; renderMergeBar()`);
-  assert.match(page.node('#merge-bar').innerHTML, /MLX LM<\/b> ran on Mac\./, 'the suggestion about the ticked benchmark comes first');
+  assert.match(page.node('#merge-bar').innerHTML, /MLX LM benchmarks<\/b> ran on Mac\./, 'the suggestion about the ticked benchmark comes first');
   page.evaluate('state.compare = new Set(); renderMergeBar()');
   const suggestion = page.node('#merge-bar').innerHTML;
-  assert.match(suggestion, /SAME MACHINE.*LM Studio \+ Strata<\/b> ran on 2× RTX &lt;5070&gt;\..*Merge 2 benchmarks/s);
+  assert.match(suggestion, /SAME SETUP.*2 LM Studio \+ Strata benchmarks<\/b> ran on 2× RTX &lt;5070&gt;\..*Merge 2 benchmarks/s);
   assert(!suggestion.includes('Old PC'), 'a suggestion whose benchmarks are gone is not offered');
   page.node('#merge-dismiss').listeners.click();
   assert.deepEqual(JSON.parse(page.stored.get('wattever-merge-dismissed')), ['pc:2']);

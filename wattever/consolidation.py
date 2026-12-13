@@ -498,24 +498,26 @@ def _public(item, issues, assumed):
 
 
 def suggestions():
-    """Benchmarks of different engines that ran on one machine and can become one."""
-    machines = {}
+    """Benchmarks of one engine that ran on one machine and can become one.
+
+    The library keeps one benchmark per machine and engine: different engines on the
+    same computer stay separate benchmarks, so they are never suggested together.
+    """
+    setups = {}
     for item in library_facts():
-        if item["machine"] and item["status"] != "running":
-            machines.setdefault(item["machine"], []).append(item)
+        if item["machine"] and item["status"] != "running" and not item["mixed"] and len(item["engines"]) == 1:
+            setups.setdefault((item["machine"], item["engines"][0]), []).append(item)
     found = []
-    for members in machines.values():
+    for (machine, engine), members in setups.items():
         group = []
         for item in _ordered(members):
             trial = group + [item]
             if not _blocks(_inspect(trial, {member["id"] for member in trial})):
                 group = trial
-        engines = list(dict.fromkeys(engine for item in group for engine in item["engines"]))
-        if len(group) < 2 or len(engines) < 2:
+        if len(group) < 2:
             continue
-        reference = next(item for item in group if item["machine"])
-        found.append({"key": "%s:%d" % (reference["machine"], len(group)), "machine": reference["machine_name"],
-                      "run_ids": [item["id"] for item in group], "engines": engines,
+        found.append({"key": "%s:%s:%d" % (machine, engine, len(group)), "machine": group[0]["machine_name"],
+                      "run_ids": [item["id"] for item in group], "engines": [engine],
                       "needs_confirmation": sum(item["attribution"] == "client" for item in group),
                       "newest": max(item["created_at"] for item in group)})
     return sorted(found, key=lambda entry: entry["newest"], reverse=True)

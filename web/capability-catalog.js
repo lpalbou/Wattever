@@ -33,6 +33,13 @@
     if(route==='/api/capabilities/suites')return{suites:(await getCatalog()).suites};
     if(route==='/api/capabilities/status')return{running:false,live:{}};
     if(route==='/api/capabilities/runs')return{runs:(await getCatalog()).runs.map(item=>({...item.summary,community:true}))};
+    if(route==='/api/capabilities/overview'){
+      const response=await fetch(new URL('overview.json',base()),{credentials:'omit',redirect:'error',cache:'no-cache'});
+      if(!response.ok)throw new Error('The shared capability overview is unavailable.');
+      const data=await response.json();
+      if(data.version!==1||!Array.isArray(data.cards)||!Array.isArray(data.suites))throw new Error('Invalid capability overview.');
+      return data;
+    }
     if(route==='/api/capabilities/export.json'){
       const ids=(url.searchParams.get('ids')||'').split(',').filter(Boolean), entries=(await getCatalog()).runs.filter(item=>!ids.length||ids.includes(item.id));
       return{capability_runs:await Promise.all(entries.map(async item=>{const {community,...run}=await load(item.id);return run;}))};

@@ -989,6 +989,17 @@ class CapabilityRunner:
 
     def list_runs(self,full=False):
         if not os.path.isdir(RUNS_DIR): return []
+        if not full:
+            # Summaries come from the cached index: listing never re-reads unchanged result files.
+            from . import capability_overview
+            current = (self.run or {}).get("id") if self.running else None
+            rows = []
+            for run_id,entry in capability_overview.capability_entries().items():
+                if entry.get("kind") != "capability": continue
+                row = copy.deepcopy(entry["summary_view"])
+                if row.get("status") == "running" and row.get("id") != current: row["status"] = "interrupted"
+                rows.append(row)
+            return sorted(rows,key=lambda r:r.get("created_at", ""),reverse=True)
         rows = []
         for filename in os.listdir(RUNS_DIR):
             if not filename.endswith(".json"): continue

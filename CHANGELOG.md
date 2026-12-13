@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Capabilities opens on a leaderboard of every evaluation card, one row per configuration (model, quantization and reasoning). Its columns are the six suites, the mean, the evaluation time and the speed of the same model, machine and engine.
+  - The mean scores every row on the questions all visible configurations share, because quick and full subsets differ.
+  - Clicking a score opens its questions and answers.
+  - The page has three tabs: **Overview**, **Models** (one configuration, its six suites, then question by question) and **Compare**. Compare shows the chosen configurations side by side against a baseline, suite by suite, with paired differences on shared questions, questions gained and lost, significance and evaluation-time ratios.
+  - `GET /api/capabilities/overview` serves the table from a summary index in `results/.index/` that is rebuilt only for changed files. Listing capability results drops from about 6.6 s to 50 ms.
+- Merge suggestions in Results only propose benchmarks of one engine on one machine. Different engines on the same computer stay separate benchmarks.
+- `Wattever.command --power` asks for the administrator password straight away to record watts on macOS. The "Watts not recorded" notice now gives that command.
+- Results gains **Clear selection** and a larger refresh button.
+- Reorganises the published library: one speed benchmark per machine and engine, with sessions that mixed engines split per engine, and one capability card per model, quantization and reasoning setting. Superseded capability results move to `results/archives/superseded-capabilities/` with an index.
+- Publishes new M5 Ultra evaluations:
+  - Qwen4-35B-A3B with reasoning off, low and high;
+  - Qwen3.8-Flash-Next oQ3e at xhigh;
+  - MiniCPM5-15B-A2.5B with reasoning off and low;
+  - Gemma 4 E4B (MLX 4-bit);
+  - Spark-X2.6-4B (MLX);
+  - partial GLM-5.3-Flash and MiniMax-M3.1-Flash runs;
+  - Claude Haiku, Claude Sonnet and GPT-6.1 Terra at reasoning low;
+  - cache-off speed measurements of the M5 Ultra models.
+
 ## 2.7.0 - 2026-11-29
 
 - Adds a [one-time repair for historical capability captures](docs/capabilities.md#one-time-repair-of-pre-v5-captures). It installs standalone reference-graded LongBench results and prepares blind AIME review packets from completed local captures. A complete AIME review ledger can be installed as its own comparable, auditable result.

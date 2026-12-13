@@ -209,7 +209,60 @@
     }
     return Math.min(1,2*tail);
   }
-  function compareRuns(a,b) {
+  // Per-question outcome codes, as in the overview index: 1 correct, 0 scored wrong,
+  // x answered but not graded (counts as wrong), - no answer recorded, space = not selected.
+  const ANSWERED = new Set(['1','0','x']);
+  function codeFor(row) {
+    if (!row || !row.observed || row.outcome === 'pending' || row.outcome === 'cancelled') return '-';
+    const value = correct(row);
+    return value === true ? '1' : value === false ? '0' : 'x';
+  }
+  function commonPositions(codeLists) {
+    const lists = (codeLists || []).filter(value => typeof value === 'string');
+    if (!lists.length) return [];
+    const length = Math.min(...lists.map(value => value.length)), out = [];
+    for (let index = 0; index < length; index++) if (lists.every(value => ANSWERED.has(value[index]))) out.push(index);
+    return out;
+  }
+  function scoreOn(codes, positions) {
+    if (typeof codes !== 'string' || !positions.length) return null;
+    return positions.reduce((sum,index) => sum + (codes[index] === '1' ? 1 : 0), 0) / positions.length;
+  }
+  function pairCodes(a, b) {
+    // a is the candidate, b the baseline; only questions answered by both are paired.
+    const positions = commonPositions([a,b]);
+    let gained=0, lost=0, both=0, neither=0;
+    positions.forEach(index => {
+      const ca = a[index] === '1', cb = b[index] === '1';
+      if (ca && cb) both++; else if (ca) gained++; else if (cb) lost++; else neither++;
+    });
+    const n = positions.length, mean = n ? (gained-lost)/n : null;
+    const variance = n > 1 ? Math.max(0,(gained+lost-n*mean*mean)/(n-1)) : null;
+    const half = variance === null ? null : 1.959963984540054*Math.sqrt(variance/n);
+    return {n,both_correct:both,gained,lost,both_incorrect:neither,
+      delta_pp:mean === null ? null : 100*mean,
+      ci_pp:half === null ? null : [100*(mean-half),100*(mean+half)],
+      mcnemar_exact_p:n ? mcnemarExact(gained,lost) : null,
+      significant:half !== null && (mean-half > 0 || mean+half < 0),
+      direction:'candidate minus baseline, on questions answered by both'};
+  }
+  function compareIntersection(a,b) {
+    const pa=a?.protocol || {}, pb=b?.protocol || {}, reasons=[];
+    if (typeof pa.suite_digest!=='string' || !pa.suite_digest || pa.suite_digest!==pb.suite_digest) reasons.push('Suite digests differ.');
+    if (pa.scoring_version!==pb.scoring_version) reasons.push('Scoring rules differ.');
+    const inB = new Set(itemIds(b)), shared = itemIds(a).filter(id => inB.has(id)), keep = new Set(shared);
+    const restrict = run => ({...run,protocol:{...(run?.protocol || {}),selected_item_ids:shared,repeats:1},
+      results:originalRows(run).filter(row => (integer(row.repeat) ? row.repeat : 0)===0 && keep.has(itemId(row,0)))});
+    const codes = run => { const byId = new Map(rows(restrict(run)).map(row => [row.item_id,row])); return shared.map(id => codeFor(byId.get(id))).join(''); };
+    const policy = p => stable(Object.fromEntries(Object.entries(p).filter(([key]) => !['repeats','selected_item_ids','sample_size_requested'].includes(key))));
+    const warnings = policy(pa)!==policy(pb) ? ['Sampling, output budget or reasoning differ: this pairs different configurations on shared questions, as intended.'] : [];
+    const pair = reasons.length ? null : pairCodes(codes(a),codes(b));
+    return {pairing:'intersection',eligible:!reasons.length,reasons,warnings,intersection_items:shared.length,
+      only_in_a:itemIds(a).length-shared.length,only_in_b:inB.size-shared.length,...(pair || {}),
+      scope:'First repeat of the questions both runs selected. A question answered but not graded counts as incorrect.'};
+  }
+  function compareRuns(a,b,options) {
+    if (options?.pairing === 'intersection') return compareIntersection(a,b);
     const reasons = [], pa=a?.protocol || {}, pb=b?.protocol || {};
     if (typeof a?.evaluation_key!=='string' || !a.evaluation_key || typeof b?.evaluation_key!=='string' || !b.evaluation_key) reasons.push('Evaluation fingerprint is missing.');
     else if (a.evaluation_key!==b.evaluation_key) reasons.push('Evaluation fingerprints differ.');
@@ -256,5 +309,5 @@
       mcnemar_scope:'Exact two-sided McNemar test on first-repeat discordant pairs (items answered correctly by only one run); a failed request counts as incorrect, so lower coverage cannot look better; repeats are excluded because they are not independent.',
       descriptive_only:!eligible,scope:eligible ? 'Matching declared evaluation policy; repeated observations are not independent items.' : 'Overlapping observations are descriptive only; these policies do not establish a fair paired comparison.'};
   }
-  return {OUTCOMES:OUTCOMES.slice(),classifyOutcome,rows,filterRows,summary,matrix,hotspots,compareRuns,mcnemarExact};
+  return {OUTCOMES:OUTCOMES.slice(),classifyOutcome,rows,filterRows,summary,matrix,hotspots,compareRuns,mcnemarExact,commonPositions,scoreOn,pairCodes};
 });

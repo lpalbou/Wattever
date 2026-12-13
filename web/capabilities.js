@@ -202,6 +202,8 @@
     } catch(error) {message(error.message,true);$('#cap-start').disabled=ui.browserMode() || !state.runnerCompatible;}
   }
   async function activate() {
+    // The overview reads cached summaries on its own; it never waits for the result library.
+    try{root.WatteverCapabilityOverview?.activate?.()?.catch?.(()=>{});}catch(error){/* The library below still works. */}
     // The evaluation list and its dashboard are read from the helper: say so while they load.
     const loaded=[ui.setBusy?.($('#cap-runs')?.closest?.('.card') || $('#cap-runs'),'Loading capability evaluations…') || (()=>{}),
       state.focus && ui.setBusy?.(document.querySelector('.cap-dashboard-workspace'),'Loading the selected evaluation…') || (()=>{})];
@@ -244,5 +246,8 @@
   $('#cap-reasoning').addEventListener('change',()=>{identity();profileInfo();});
   $('#cap-import').addEventListener('change',async event=>{try{const file=event.target.files[0];if(file){await request('/import',JSON.parse(await file.text()));state.cache.clear();await refresh();message('Imported.');}}catch(error){message(error.message,true);}finally{event.target.value='';}});
   $('#cap-export').addEventListener('click',event=>{event.preventDefault();download('/export.json'+(state.selected.size?'?ids='+[...state.selected].map(encodeURIComponent).join(','):''),'wattever-capabilities.json').catch(error=>message(error.message,true));});
-  root.WatteverCapabilities={activate,descriptor,percent,interval,config,unknownConfiguration,selected:()=>[...state.selected]};
+  // The overview opens one result, or a baseline and a candidate, in the dashboard below it.
+  async function open(id){state.selected=new Set([id]);await detail(id,false);await compare();}
+  async function compareRuns(ids,focus){state.selected=new Set(ids);await detail(focus,false);await compare();}
+  root.WatteverCapabilities={activate,descriptor,percent,interval,config,unknownConfiguration,open,compareRuns,selected:()=>[...state.selected]};
 })(window);

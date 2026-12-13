@@ -1018,6 +1018,10 @@ async function init() {
   $("#results-all-measurements").parentElement.addEventListener("toggle", renderAllMeasurements);
   $("#start-btn").addEventListener("click", startBench);
   $("#cancel-btn").addEventListener("click", cancelBench);
+  $("#clear-runs-selection").addEventListener("click", async () => {
+    state.compare = new Set(); state.selected = null; state.conditions = null; state.visibleModels = null;
+    renderRunsList(); await renderResultsView();
+  });
   $("#refresh-runs").addEventListener("click", async () => { if (browserMode()) { await window.WatteverBrowser.loadCommunity(true); for (const [id, run] of Object.entries(state.runCache)) if (run.community) delete state.runCache[id]; state.detailSignature = null; } await loadRuns({busy: true}); });
   $("#live-issues")?.addEventListener("click", event => {
     const id = event.target.closest?.("[data-continue-run]")?.dataset.continueRun;
@@ -1145,6 +1149,7 @@ async function init() {
   if (["summary", "run", "system", "results", "compare", "capabilities", "share"].includes(hash)) {
     showPanel(hash, false);
   }
+  if (hash.startsWith("cap/")) showPanel("capabilities", false);  // #cap/overview, #cap/run/<id>
   await openComparisonLink(location.search);
   const status = await api("/api/status");
   if (status.running) { enterRunningUi(); startPolling(); }
@@ -1418,11 +1423,8 @@ function renderEnv() {
     banners.push(banner("warn", "No supported accelerator detected",
       "The benchmark still runs on CPU, but wattage and VRAM will be blank."));
   } else if (!browserMode() && (env.power || {}).needs_sudo) {
-    banners.push(banner("warn", "Watts will not be recorded",
-      "macOS exposes power only through <code>powermetrics</code>, which needs administrator " +
-      "rights. Quit, relaunch with <b>Launch GPU Benchmark.command</b> and answer yes to the " +
-      "power prompt. Prefill and decode speed are measured either way." +
-      ((env.power || {}).note ? ` <span class="dim">(${esc(env.power.note)})</span>` : "")));
+    banners.push(banner("warn", "Watts not recorded",
+      "To record them, quit and relaunch from the Wattever folder with <code>./Wattever.command --power</code> (asks for your password)."));
   } else if (!browserMode() && !gpu.power_readable) {
     banners.push(banner("warn", "This GPU does not report power draw",
       "Speed will be measured; watts and joules will be blank."));
@@ -2735,6 +2737,8 @@ function renderRunsList() {
     renderRunsList(); await renderResultsView();
   }));
   $$("#runs-list [data-delete]").forEach((btn) => btn.addEventListener("click", () => deleteRun(state.runs.find((run) => run.id === btn.dataset.delete))));
+  const clear = $("#clear-runs-selection");
+  if (clear) { clear.disabled = !state.compare.size; clear.textContent = state.compare.size > 1 ? `Clear selection (${state.compare.size})` : "Clear selection"; }
   renderMergeBar();
 }
 
@@ -2792,7 +2796,7 @@ function renderMergeBar() {
   if (bar.hidden) { bar.innerHTML = ""; return; }
   bar.innerHTML = ticked.length > 1
     ? `<div class="merge-selection"><span><b>${ticked.length}</b> ticked</span><button type="button" class="btn-sm merge-action" id="merge-ticked" title="Check whether the ticked benchmarks ran on one machine, then merge them into one">Merge into one…</button></div>`
-    : `<div class="merge-suggestion" role="note"><span class="eyebrow">SAME MACHINE</span><p><b>${esc(suggestion.engines.join(" + "))}</b> ran on ${esc(suggestion.machine)}.</p><div class="btn-row"><button type="button" class="btn-sm merge-action" id="merge-suggested" title="Review these benchmarks before anything changes">Merge ${suggestion.run_ids.length} benchmarks…</button><button type="button" class="btn-sm" id="merge-dismiss" title="Hide this suggestion">Not now</button></div></div>`;
+    : `<div class="merge-suggestion" role="note"><span class="eyebrow">SAME SETUP</span><p><b>${suggestion.run_ids.length} ${esc(suggestion.engines.join(" + "))} benchmarks</b> ran on ${esc(suggestion.machine)}.</p><div class="btn-row"><button type="button" class="btn-sm merge-action" id="merge-suggested" title="Review these benchmarks before anything changes">Merge ${suggestion.run_ids.length} benchmarks…</button><button type="button" class="btn-sm" id="merge-dismiss" title="Hide this suggestion">Not now</button></div></div>`;
   $("#merge-ticked")?.addEventListener("click", () => openMergeDialog(ticked));
   $("#merge-suggested")?.addEventListener("click", () => openMergeDialog(suggestion.run_ids));
   $("#merge-dismiss")?.addEventListener("click", () => {

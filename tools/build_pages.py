@@ -102,6 +102,13 @@ def build_capability_catalog(output, root=ROOT):
     entries.sort(key=lambda entry: entry["summary"].get("created_at", ""), reverse=True)
     (folder / "index.json").write_text(json.dumps({"version":1, "runs":entries,
                                                     "suites":capabilities.list_suites()}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    from wattever import capability_overview
+    # The overview of evaluation cards, limited to the results published here so every link opens.
+    if root.resolve() == Path(ROOT).resolve():
+        overview = capability_overview.restrict(capability_overview.overview(), [entry["id"] for entry in entries])
+    else:  # The overview reads this checkout's evaluation cards; another root has none here.
+        overview = {"version": 1, "suites": capability_overview.SUITES, "items": {}, "cards": []}
+    (folder / "overview.json").write_text(json.dumps(overview, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     return entries
 
 

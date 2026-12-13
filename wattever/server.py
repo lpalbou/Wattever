@@ -410,6 +410,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"events": events, "cursor": cursor, "status": _cap_bench().status()})
             if route == "/api/capabilities/runs":
                 return self._json({"runs": _cap_bench().list_runs()})
+            if route == "/api/capabilities/overview":
+                from . import capability_overview
+                _cap_bench()  # Registers the bundled suites before summaries are read.
+                return self._json(capability_overview.overview())
             if route.startswith("/api/capabilities/runs/"):
                 run_id = urllib.parse.unquote(route[len("/api/capabilities/runs/"):])
                 download = run_id.endswith("/download")
@@ -945,9 +949,7 @@ def main():
         if gpu.get("power_readable"):
             print("  Power    : measured via %s" % gpu.get("power_source"))
         elif platform_util.IS_MAC:
-            print("  Power    : NOT measured (%s)" % (gpu.get("power_note") or "needs sudo"))
-            print("             Relaunch with `Launch GPU Benchmark.command` and answer")
-            print("             yes to the power prompt to record watts.")
+            print("  Power    : NOT measured. To record watts, relaunch with: ./Wattever.command --power")
         else:
             print("  Power    : NOT measured (this GPU reports no power draw)")
     else:

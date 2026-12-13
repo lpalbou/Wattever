@@ -114,7 +114,7 @@
 </section>
 
 <section class="panel" id="panel-capabilities">
-  <div class="page-intro cap-page-intro"><div><span class="eyebrow">MODEL CAPABILITIES</span><h2>Understand every result.</h2><p>Explore strengths, failure modes and consistency. Select a chart to inspect its evidence.</p></div><button class="btn-primary" id="cap-new-run">Run a suite</button></div>
+  <div class="page-intro cap-page-intro"><div><span class="eyebrow">MODEL CAPABILITIES</span><h2>Understand every result.</h2><p>Compare every configuration, then open any score to inspect its questions and answers.</p></div><button class="btn-primary" id="cap-new-run">Run a suite</button></div>
   <details class="card capability-launch" id="cap-launch-panel"><summary><span>New capability evaluation</span><span id="cap-connection" class="connection-status"></span></summary><div class="cap-launch-body">
       <p class="hint">Uses the engine connected in Benchmarks and its model configuration.</p>
       <div id="cap-unavailable" class="hint" hidden>Run or validate imports with the desktop helper. Browse shared results here.</div>
@@ -126,10 +126,16 @@
   <p id="cap-status" role="status"></p>
   <p id="cap-helper-compatibility" class="cap-notice" role="alert" hidden></p>
   <section class="cap-card cap-live-card" id="cap-run-status" hidden><header><div><span class="eyebrow">LIVE EVALUATION</span><h3 id="cap-live" aria-live="polite"></h3></div><button class="btn-danger" id="cap-cancel" hidden>Stop</button></header><div class="progress" id="cap-progress" hidden><div></div></div><div id="cap-telemetry" class="live-stats"></div></section>
+  <nav class="ov-subtabs" id="cap-subtabs" role="tablist" aria-label="Capability views"></nav>
+  <section class="cap-card cap-overview" id="cap-overview" aria-label="Overview of every configuration"><p class="hint">Loading the overview…</p></section>
+  <section class="cap-card ov-compare-page" id="cap-compare" hidden aria-label="Compare configurations"></section>
+  <div id="cap-explorer" class="cap-explorer" hidden>
+  <nav id="cap-breadcrumb" class="cap-breadcrumb" aria-label="Back to the overview" hidden></nav>
   <section id="cap-detail-header" hidden></section>
   <div class="cap-dashboard-layout">
     <aside class="card capability-library"><header><h3>Evaluations <span id="cap-run-count" class="dim"></span></h3><button class="btn-sm" id="cap-refresh" aria-label="Refresh capability results">Refresh</button></header><label class="cap-library-search">Find a run<input id="cap-run-search" type="search" placeholder="Model, quant or endpoint"></label><p class="cap-footnote">Click to explore. Check several to compare.</p><div id="cap-runs"></div></aside>
     <div class="cap-dashboard-workspace"><section class="cap-card cap-dashboard-empty" id="cap-empty"><span class="eyebrow">YOUR EVALUATION WORKSPACE</span><h3>Start with a result.</h3><p>Run a suite or select a saved evaluation. Pass rates, category profiles, repeat consistency and question-level evidence appear here.</p><div class="cap-empty-preview" aria-hidden="true"><span></span><span></span><span></span><span></span></div></section><section class="cap-card" id="cap-comparison" hidden><div id="cap-comparison-body"></div></section><section id="cap-detail" hidden></section></div>
+  </div>
   </div>
 </section>
 
@@ -137,7 +143,7 @@
 <section class="panel" id="panel-results">
   <div class="page-intro"><div><span class="eyebrow">YOUR BENCHMARK LIBRARY</span><h2>See what your models can handle.</h2><p>Compare total throughput, each request's experience and the cost of serving more users.</p></div></div>
   <div class="results-grid">
-    <aside class="card benchmark-library"><header><h3>Benchmarks</h3><span class="spacer"></span><button class="btn-sm" id="refresh-runs" title="Refresh saved benchmarks" aria-label="Refresh saved benchmarks">&#8635;</button></header><p class="hint">Click a name to open it. Tick several to compare or merge.</p><div id="merge-bar" class="merge-bar" hidden></div><div id="browser-import" hidden><label class="btn-sm">Import JSON <input id="browser-import-file" type="file" accept="application/json,.json"></label><p class="hint" id="browser-import-status" role="status"></p></div><div class="runs" id="runs-list"></div></aside>
+    <aside class="card benchmark-library"><header><h3>Benchmarks</h3><span class="spacer"></span><button class="btn-sm" id="clear-runs-selection" type="button" title="Untick every benchmark" disabled>Clear selection</button><button class="btn-sm refresh-icon" id="refresh-runs" title="Refresh saved benchmarks" aria-label="Refresh saved benchmarks">&#8635;</button></header><p class="hint">Click a name to open it. Tick several to compare or merge.</p><div id="merge-bar" class="merge-bar" hidden></div><div id="browser-import" hidden><label class="btn-sm">Import JSON <input id="browser-import-file" type="file" accept="application/json,.json"></label><p class="hint" id="browser-import-status" role="status"></p></div><div class="runs" id="runs-list"></div></aside>
     <div class="results-workspace">
       <div class="card result-navigation" id="result-navigation">
         <div class="result-tabs" role="tablist" aria-label="Result views"><button class="result-tab" role="tab" id="tab-summary" data-result-view="summary" aria-controls="panel-summary" aria-selected="true">Overview</button><button class="result-tab" role="tab" id="tab-compare" data-result-view="compare" aria-controls="panel-compare" aria-selected="false">Graphs &amp; comparisons</button><button class="result-tab" role="tab" id="tab-table" data-result-view="table" aria-controls="result-table-view" aria-selected="false">Tables &amp; CSV</button></div>
@@ -211,6 +217,7 @@
 <script src="/static/capability-metrics.js"></script>
 <script src="/static/capability-dashboard.js"></script>
 <script src="/static/capabilities.js"></script>
+<script src="/static/capability-overview.js"></script>
 <script src="/static/evaluation-sets.js"></script>
 <script src="/static/setup-wizard.js"></script>
 </body>

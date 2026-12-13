@@ -91,16 +91,15 @@ class MachineDetectionTests(MergeCase):
         del orphan["measurement_client"]
         self.assertEqual((consolidation.facts(orphan)["attribution"], consolidation.facts(orphan)["machine"]), ("unknown", None))
 
-    def test_suggestions_group_different_engines_on_one_machine_only(self):
+    def test_suggestions_group_one_engine_on_one_machine_only(self):
         self.save(benchmark("lm"), benchmark("strata", provider="openai", models=("qwen",)),
                   benchmark("mac-a", machine=MAC), benchmark("mac-b", machine=MAC, models=("other",)),
                   dict(benchmark("live", provider="openai", models=("live",)), status="running"))
         found = consolidation.suggestions()
-        self.assertEqual(len(found), 1)  # Two LM Studio runs on the Mac are not a cross-engine suggestion.
-        self.assertEqual(found[0]["run_ids"], ["lm", "strata"])
-        self.assertEqual(found[0]["engines"], ["LM Studio", "Strata"])
-        self.assertEqual(found[0]["needs_confirmation"], 1)
-        self.assertIn("RTX 5070 Ti", found[0]["machine"])
+        self.assertEqual(len(found), 1)  # LM Studio and Strata on the PC stay separate benchmarks.
+        self.assertEqual(sorted(found[0]["run_ids"]), ["mac-a", "mac-b"])
+        self.assertEqual(found[0]["engines"], ["LM Studio"])
+        self.assertEqual(found[0]["needs_confirmation"], 0)
 
     def test_facts_follow_the_file_and_are_cached_between_changes(self):
         run = benchmark("lm")
@@ -300,7 +299,7 @@ class MergeApiTests(MergeCase):
 
     def test_plan_merge_and_undo_over_http(self):
         self.save(benchmark("lm"), benchmark("strata", provider="openai", models=("qwen",)))
-        self.assertEqual(self.call("/api/bench/merge-suggestions")["suggestions"][0]["run_ids"], ["lm", "strata"])
+        self.assertEqual(self.call("/api/bench/merge-suggestions")["suggestions"], [])  # different engines
         plan = self.call("/api/bench/merge-plan", {"run_ids": ["strata", "lm"], "assume_local": ["strata"]})
         self.assertTrue(plan["ok"])
         with patch.object(server, "_any_running", return_value=True):
