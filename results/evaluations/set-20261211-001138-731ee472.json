@@ -1,0 +1,35 @@
+{
+ "benchmark_kind": "evaluation_set",
+ "schema_version": 1,
+ "id": "set-20261211-001138-731ee472",
+ "created_at": "2026-12-11T00:11:38.355752+00:00",
+ "status": "completed",
+ "label": "2× RTX 5070 Ti · Project Maya experimental · glm-5.3-flash-maya-xs-iq1_s · Maya-XS IQ1_S + IQ2_XXS + BF16-compat (F32 se… · reasoning low",
+ "model": "glm-5.3-flash-maya-xs-iq1_s",
+ "reasoning_effort": "low",
+ "profile": "custom",
+ "profile_version": 5,
+ "steps": [
+  {
+   "kind": "capability",
+   "step": "arc-challenge-test-chat-v1",
+   "suite_id": "arc-challenge-test-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261114-152418-dda8b74855"
+  },
+  {
+   "kind": "capability",
+   "step": "gsm8k-test-chat-v1",
+   "suite_id": "gsm8k-test-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261114-152816-4a32939f85"
+  },
+  {
+   "kind": "capability",
+   "step": "mmlu-pro-balanced64-chat-v1",
+   "suite_id": "mmlu-pro-balanced64-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261114-153120-80c0a2a32b"
+  }
+ ]
+}

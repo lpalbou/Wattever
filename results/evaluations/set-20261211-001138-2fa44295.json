@@ -1,0 +1,42 @@
+{
+ "benchmark_kind": "evaluation_set",
+ "schema_version": 1,
+ "id": "set-20261211-001138-2fa44295",
+ "created_at": "2026-12-11T00:11:38.355752+00:00",
+ "status": "completed",
+ "label": "2× RTX 5070 Ti · Strata · qwen3.8-flash-next-unsloth-ud-iq4_xs · Unsloth UD-IQ4_XS · reasoning none",
+ "model": "qwen3.8-flash-next-unsloth-ud-iq4_xs",
+ "reasoning_effort": "none",
+ "profile": "custom",
+ "profile_version": 5,
+ "steps": [
+  {
+   "kind": "capability",
+   "step": "arc-challenge-test-chat-v1",
+   "suite_id": "arc-challenge-test-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261104-011521-b0148a48af"
+  },
+  {
+   "kind": "capability",
+   "step": "gsm8k-test-chat-v1",
+   "suite_id": "gsm8k-test-chat-v1",
+   "status": "completed",
+   "run_id": "cap-derived-20261104-ud4-gsm64-21b02ce673c2"
+  },
+  {
+   "kind": "capability",
+   "step": "gsm8k-unobserved5-e0b0013537eb-chat-v1",
+   "suite_id": "gsm8k-unobserved5-e0b0013537eb-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261104-021212-1ca9064533"
+  },
+  {
+   "kind": "capability",
+   "step": "mmlu-pro-balanced64-chat-v1",
+   "suite_id": "mmlu-pro-balanced64-chat-v1",
+   "status": "completed",
+   "run_id": "cap-20261104-021604-96f2560798"
+  }
+ ]
+}
