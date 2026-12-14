@@ -225,6 +225,7 @@ class EvaluationSetTests(unittest.TestCase):
 
         def request(model, prompt, *args, **kwargs):
             requests.append((model, prompt))
+            time.sleep(0.02)  # Windows' monotonic clock ticks every ~15 ms: let answers take measurable time
             if len(requests) == 4:
                 entered.set()
                 release.wait(5)
