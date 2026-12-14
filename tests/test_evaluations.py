@@ -472,16 +472,23 @@ class EvaluationSetTests(unittest.TestCase):
             batch = queue.start(dict(self.base, model=None, models=["fixture-model", "next-model"], resume_set_ids=ids))
             try:
                 self.assertTrue(entered.wait(5))
-                status = queue.status()
+                # The first request can start just before the runner publishes its live counters.
+                for _ in range(100):
+                    status = queue.status()
+                    if "done" in (status.get("current_step") or {}):
+                        break
+                    time.sleep(0.05)
                 self.assertEqual(status["current_step"]["done"], 0)
                 self.assertEqual([item["model"] for item in status["batch_models"]], ["fixture-model", "next-model"])
                 self.assertEqual([item["status"] for item in status["batch_models"]], ["running", "queued"])
                 self.assertGreaterEqual(status["progress"]["batch"]["remaining_s"], 120)
                 self.assertGreater(status["progress"]["batch"]["remaining_s"], status["progress"]["model"]["remaining_s"])
             finally:
-                queue.cancel(batch)
-                release.set()
-                queue.thread.join(timeout=5)
+                try:
+                    queue.cancel(batch)
+                finally:  # always stop the worker, or it keeps writing after the patches are undone
+                    release.set()
+                    queue.thread.join(timeout=5)
 
 
 class EvaluationApiTests(unittest.TestCase):
