@@ -29,6 +29,19 @@ class ConcurrencyTests(unittest.TestCase):
             {"status": "ok", "start_offset_s": 0.0, "ttft_s": 2},
             {"status": "failed", "start_offset_s": 1.5}])
 
+    def test_csv_request_time_adds_ttft_and_decode_per_request(self):
+        def export(row):
+            return next(csv.DictReader(io.StringIO(store.to_csv([{"results": [row]}]))))
+        single = export({"status": "ok", "concurrency": 1, "wall_s": 4.7, "ttft_s": 0.5, "decode_s": 4.0, "response_tail_s": 0.2})
+        self.assertAlmostEqual(float(single["request_s"]), 4.5)
+        self.assertEqual(single["last_token_s"], "")
+        group = export({"status": "ok", "concurrency": 2, "wall_s": 10, "completed_requests": 2, "requests": [
+            {"status": "ok", "start_offset_s": 0.0, "ttft_s": 1.0, "decode_s": 4.0, "wall_s": 5.2, "prompt_tokens": 10, "completion_tokens": 5},
+            {"status": "ok", "start_offset_s": 0.5, "ttft_s": 2.0, "decode_s": 6.0, "wall_s": 8.3, "prompt_tokens": 10, "completion_tokens": 5}]})
+        self.assertAlmostEqual(float(group["request_s"]), 6.5)
+        self.assertAlmostEqual(float(group["last_token_s"]), 8.5)
+        self.assertEqual(export({"status": "failed", "concurrency": 1, "wall_s": 4, "ttft_s": 1, "decode_s": 2})["request_s"], "")
+
     def test_csv_derives_group_rates_and_preserves_recorded_values(self):
         row = {"status": "failed", "concurrency": 3, "wall_s": 10,
                "prefill_tps": 999, "decode_tps": 888, "aggregate_completion_tokens": 777,

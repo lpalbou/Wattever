@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from wattever.collective_metrics import collective_decode_phase, collective_prefill_phase
+from wattever.collective_metrics import collective_decode_phase, collective_prefill_phase, request_time
 
 
 class PhaseOracleTests(unittest.TestCase):
@@ -31,11 +31,14 @@ class PhaseOracleTests(unittest.TestCase):
             row = dict(status='ok', concurrency=len(requests), requests=requests,
                        wall_s=max(q['start_offset_s']+q['wall_s'] for q in requests))
             rows.append(row)
+            spans = sorted(q['ttft_s']+q['decode_s'] for q in requests)
             expected.append(dict(decode=sum(q['decode_token_count'] for q in requests)/len(decoding),
                                  prefill=sum(q['prompt_tokens'] for q in requests)/len(prefilling),
-                                 output=sum(q['completion_tokens'] for q in requests)/row['wall_s']))
+                                 output=sum(q['completion_tokens'] for q in requests)/row['wall_s'],
+                                 request=(spans[len(spans)//2] if len(spans) % 2 else (spans[len(spans)//2-1]+spans[len(spans)//2])/2),
+                                 last=max(q['start_offset_s']+q['ttft_s']+q['decode_s'] for q in requests)))
         root = Path(__file__).resolve().parents[1]
-        script = "const p=require('./web/phase-metrics.js');let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(r=>({decode:p.decodePhase(r).tps,prefill:p.prefillPhase(r).tps,output:p.outputRate(r)})))));"
+        script = "const p=require('./web/phase-metrics.js');let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(r=>({decode:p.decodePhase(r).tps,prefill:p.prefillPhase(r).tps,output:p.outputRate(r),request:p.requestTime(r).request_s,last:p.requestTime(r).last_token_s})))));"
         result = subprocess.run(['node', '-e', script], cwd=root, input=json.dumps(rows),
                                 text=True, capture_output=True, check=True, timeout=15)
         observed = json.loads(result.stdout)
@@ -43,7 +46,10 @@ class PhaseOracleTests(unittest.TestCase):
             with self.subTest(workload=i):
                 self.assertAlmostEqual(collective_decode_phase(row['requests'])['tps'], truth['decode'])
                 self.assertAlmostEqual(collective_prefill_phase(row['requests'])['tps'], truth['prefill'])
-                for metric in ('decode', 'prefill', 'output'):
+                span = request_time(row['requests'], concurrency=row['concurrency'])
+                self.assertAlmostEqual(span['request_s'], truth['request'])
+                self.assertAlmostEqual(span['last_token_s'], truth['last'])
+                for metric in ('decode', 'prefill', 'output', 'request', 'last'):
                     self.assertAlmostEqual(js[metric], truth[metric])
 
 

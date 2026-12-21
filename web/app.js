@@ -732,6 +732,8 @@ async function api(path, opts = {}) {
 /* ---------------- metrics ---------------- */
 const METRICS = {
   wall_s: {label:"Completion time",kind:"line",unit:"s",better:"low",get:r=>r.wall_s,blurb:"Elapsed time until all queries in the case complete."},
+  request_s: {label:"Request time",kind:"line",unit:"s",better:"low",get:r=>r._metricValues?.request_s ?? phaseMetrics()?.requestTime(r)?.request_s ?? null,
+    blurb:"From sending a request to receiving its last token: that request's time to first token plus its decode time, so prefill and decode add up to it exactly. The median over the requests of a case. Completion time also counts the response tail after the last token and, for concurrent queries, runs until the last response closed."},
   prefill_tps: {
     label: "Prefill speed", kind: "line", unit: "tk/s", better: "high",
     get: (r) => r._metricValues?.prefill_tps ?? collectiveRate(r, "prefill_tps"),
@@ -789,7 +791,7 @@ const METRIC_GROUPS = [["speed", "Speed", "tokens per second"], ["time", "Time",
 const METRIC_CHIPS = {
   prefill_tps: ["Prefill speed", "speed"], decode_tps: ["Decode speed", "speed"],
   per_request_decode_tps: ["Decode per request", "speed"], group_output_tps: ["End-to-end output", "speed"],
-  ttft_s: ["Time to first token", "time"], wall_s: ["Completion time", "time"],
+  ttft_s: ["Time to first token", "time"], wall_s: ["Completion time", "time"], request_s: ["Request time", "time"],
   prefill_s: ["Prefill time", "time"], decode_s: ["Decode time", "time"],
   j_per_1k_prefill: ["Energy / 1k prefill", "hardware"], j_per_token_decode: ["Decode energy / token", "hardware"],
   gpu_energy_per_output_token: ["Whole-case energy / token", "hardware"],
@@ -1824,7 +1826,7 @@ function storageComparisonCsv(run) {
   const comparison = run.storage_comparison || {}, alternatives = comparison.alternate_results || [];
   const key = row => JSON.stringify([row.model, !!row.mtp, row.concurrency || 1, row.target_tokens, row.repeat || 0]);
   const selected = new Set(alternatives.map(key));
-  const columns = ["condition", "model", "quantization", "quantization_method", "target_tokens", "concurrency", "repeat", "status", "prompt_tokens", "completion_tokens", "wall_s", "ttft_s", "prefill_tps", "decode_tps", "session_id", "request_metrics_json", "group_output_tps", "per_request_decode_tps"];
+  const columns = ["condition", "model", "quantization", "quantization_method", "target_tokens", "concurrency", "repeat", "status", "prompt_tokens", "completion_tokens", "wall_s", "request_s", "ttft_s", "prefill_tps", "decode_tps", "session_id", "request_metrics_json", "group_output_tps", "per_request_decode_tps"];
   const quote = value => {
     if (value == null) return "";
     let text = String(value);
@@ -1836,6 +1838,7 @@ function storageComparisonCsv(run) {
       columns.map(column => {
         if (column === "group_output_tps") return quote(METRICS.group_output_tps.get(row));
         if (column === "per_request_decode_tps") return quote(METRICS.per_request_decode_tps.get(row));
+        if (column === "request_s") return quote(METRICS.request_s.get(row));
         if (column === "request_metrics_json") {
           const metrics = ["status", "prompt_tokens", "completion_tokens", "cached_prompt_tokens", "wall_s", "decode_s", "start_offset_s", "ttft_s", "prefill_tps", "decode_tps", "completion_tokens_estimated", "reasoning_tokens", "decode_token_count", "timing_scope", "response_tail_s", "metric_sources"];
           return quote(JSON.stringify((row.requests || [row]).map(request => Object.fromEntries(metrics.filter(key => request[key] != null).map(key => [key, request[key]])))));
@@ -1846,7 +1849,7 @@ function storageComparisonCsv(run) {
 }
 
 function selectedResultsCsv(runs) {
-  const columns = ["benchmark","condition","model","quantization","quantization_method","target_tokens","concurrency","repeat","status","wall_s","ttft_s","prefill_tps","decode_tps","prompt_tokens","completion_tokens","request_metrics_json","gpu_power_scope","power_json","group_power_json","vram_peak_mb","group_output_tps","per_request_decode_tps"];
+  const columns = ["benchmark","condition","model","quantization","quantization_method","target_tokens","concurrency","repeat","status","wall_s","request_s","ttft_s","prefill_tps","decode_tps","prompt_tokens","completion_tokens","request_metrics_json","gpu_power_scope","power_json","group_power_json","vram_peak_mb","group_output_tps","per_request_decode_tps"];
   const quote = value=>{
     if (value == null) return "";
     let text=String(value);if(typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text="'"+text;
@@ -1858,6 +1861,7 @@ function selectedResultsCsv(runs) {
     .map(row=>columns.map(column=>{
       if(column === "group_output_tps") return quote(METRICS.group_output_tps.get(row));
       if(column === "per_request_decode_tps") return quote(METRICS.per_request_decode_tps.get(row));
+      if(column === "request_s") return quote(METRICS.request_s.get(row));
       if(column === "benchmark") return quote(run.parent_run_id || run.id);
       if(column === "condition") return quote(run.label || run.id);
       if(column === "repeat") return quote((row.repeat || 0)+1);
@@ -2567,6 +2571,7 @@ function liveRowMetrics(r) {
     n, estimated, watts, cards, wall: num(r.wall_s),
     decodeTime: phaseMetrics()?.decodePhase(r)?.decode_s ?? null,
     prefillTime: phaseMetrics()?.prefillPhase(r)?.prefill_s ?? null,
+    request: phaseMetrics()?.requestTime(r)?.request_s ?? null, requestStats: phaseMetrics()?.requestTime(r) ?? null,
     totalPrompt: (n === 1 || ok.length === n) ? sum(ok.map(q => q.prompt_tokens)) : null,
     totalOutput: (n === 1 || ok.length === n) ? sum(ok.map(q => q.completion_tokens)) : null,
     prompt: num(r.prompt_tokens) ?? median(ok.map((q) => q.prompt_tokens)),
@@ -2583,6 +2588,7 @@ function liveRowMetrics(r) {
 /* The headline columns of the live table; their means sit in the card title, in the column's colour. */
 const LIVE_AVERAGES = [
   {key: "wall", tone: "wall", label: "Wall", unit: "s", digits: 2, column: "Batch wall s"},
+  {key: "request", tone: "request", label: "Request", unit: "s", digits: 2, column: "Request time s"},
   {key: "prefillTime", tone: "prefill", label: "Prefill", unit: "s", digits: 2, column: "Prefill time s"},
   {key: "prefill", tone: "prefill", label: "Prefill", unit: "tk/s", digits: 0, column: "Prefill tk/s"},
   {key: "decodeTime", tone: "decode", label: "Decode", unit: "s", digits: 2, column: "Decode time s", approximate: m => m.decodeApprox},
@@ -2615,7 +2621,7 @@ function liveAveragesMarkup(averages) {
 
 function renderLiveTable() {
   const metrics = state.liveResults.map(liveRowMetrics);
-  const note = `Decode excludes TTFT. Total decode is the decode tokens of all requests divided by the time at least one request was between its first and last token; Decode / request divides the same tokens by the sum of each request's own first-to-last-token time. Total decode = Decode / request × Decoding at once. A stream that has started but waits while the engine reads another prompt still counts as decoding, so with long prompts requests can decode mostly one after the other. End-to-end output includes prefill and queueing.${metrics.some(m=>m.estimated) ? " * Output tokens estimated (server token usage unavailable)." : ""}${metrics.some(m=>m.decodeApprox && m.decode!==null) ? " * Decode boundary is approximate: streamed chunks can contain multiple tokens; legacy intervals may include unrecorded delivery tails." : ""}`;
+  const note = `Decode excludes TTFT. Total decode is the decode tokens of all requests divided by the time at least one request was between its first and last token; Decode / request divides the same tokens by the sum of each request's own first-to-last-token time. Total decode = Decode / request × Decoding at once. A stream that has started but waits while the engine reads another prompt still counts as decoding, so with long prompts requests can decode mostly one after the other. End-to-end output includes prefill and queueing. Request time runs from sending a request to its last token (its TTFT plus its decode time; the median over the requests); Batch wall also counts the response tail after the last token and ends when the last response closed.${metrics.some(m=>m.estimated) ? " * Output tokens estimated (server token usage unavailable)." : ""}${metrics.some(m=>m.decodeApprox && m.decode!==null) ? " * Decode boundary is approximate: streamed chunks can contain multiple tokens; legacy intervals may include unrecorded delivery tails." : ""}`;
   const noteBox = $("#live-table-note"), averagesBox = $("#live-averages");
   if (noteBox) noteBox.textContent = note;
   if (averagesBox) averagesBox.innerHTML = liveAveragesMarkup(liveAverages(state.liveResults, metrics));
@@ -2632,10 +2638,11 @@ function renderLiveTable() {
       <td class="num">${fmtInt(m.prompt)}</td>
       <td class="num">${m.n}</td>`;
     // A test without a measurement uses its empty cells to say why.
-    if (reason) return `${lead}<td class="fail-reason" colspan="14">${esc(reason)}</td></tr>`;
+    if (reason) return `${lead}<td class="fail-reason" colspan="15">${esc(reason)}</td></tr>`;
     const stats = m.decodeStats, spread = stats && stats.requests > 1 ? ` title="Slowest request ${fmt(stats.slowest, 1)} tk/s, fastest ${fmt(stats.fastest, 1)} tk/s"` : "";
+    const span = m.requestStats, requestTip = span && span.requests > 1 ? ` title="Shortest request ${fmt(span.shortest, 2)} s, longest ${fmt(span.longest, 2)} s${span.last_token_s !== null ? `; last token of the batch ${fmt(span.last_token_s, 2)} s after dispatch` : ""}"` : "";
     return `${lead}
-      <td class="num">${fmtInt(m.totalPrompt)}</td><td class="num">${fmtInt(m.totalOutput)}${star(m.totalOutput)}</td><td class="num">${fmt(m.wall, 2)}</td>
+      <td class="num">${fmtInt(m.totalPrompt)}</td><td class="num">${fmtInt(m.totalOutput)}${star(m.totalOutput)}</td><td class="num">${fmt(m.wall, 2)}</td><td class="num"${requestTip}>${fmt(m.request, 2)}</td>
       <td class="num">${fmt(m.prefillTime, 2)}</td><td class="num">${fmt(m.decodeTime, 2)}${m.decodeTime!==null && m.decodeApprox?'*':''}</td>
       <td class="num">${fmt(m.prefill, 0)}</td>
       <td class="num">${fmt(m.decode, 1)}${m.decode!==null && (m.estimated || m.decodeApprox)?'*':''}</td>
@@ -2650,7 +2657,7 @@ function renderLiveTable() {
   }).join("");
   $("#live-table").innerHTML = `<thead><tr>
     <th>Model</th><th class="num">Target</th><th>MTP</th><th class="num" title="Median prompt tokens per request">Actual tk</th><th class="num">Queries</th>
-    <th class="num">Total prompt tk</th><th class="num">Total output tk</th><th class="num" data-tone="wall">Batch wall s</th>
+    <th class="num">Total prompt tk</th><th class="num">Total output tk</th><th class="num" data-tone="wall" title="From dispatching the batch until the last response closed; includes the response tail after the last token">Batch wall s</th><th class="num" data-tone="request" title="From sending a request to its last token: its TTFT plus its decode time. Median over the requests of the case; point at a value for the shortest and longest request">Request time s</th>
     <th class="num" data-tone="prefill" title="Union of client request-start to first-output intervals; includes queueing and network">Prefill time s (TTFT proxy)</th><th class="num" data-tone="decode" title="Union of post-first-token decode intervals; excludes TTFT and gaps outside those intervals">Decode time s</th>
     <th class="num" data-tone="prefill" title="Prompt tokens divided by union request-start to first-output intervals; client TTFT proxy includes queueing and network">Prefill tk/s (TTFT proxy)</th>
     <th class="num" data-tone="decode" title="Decode tokens of all requests ÷ the time at least one request was between its first and last token. Overlap counts once; TTFT excluded">Total decode tk/s</th>
@@ -3440,6 +3447,8 @@ function detailedResultsTable(run) {
     ["Decode time (s)",row=>phaseMetrics()?.decodePhase(row)?.decode_s ?? null],
     ["Scoped decode tokens",row=>phaseMetrics()?.decodePhase(row)?.decode_tokens ?? null],
     ["Output tokens", row => row.completion_tokens], ["Batch wall time (s)", row => row.wall_s],
+    ["Request time (s)", row => phaseMetrics()?.requestTime(row)?.request_s ?? null],
+    ["Last token after dispatch (s)", row => (row.concurrency || 1) > 1 ? phaseMetrics()?.requestTime(row)?.last_token_s ?? null : null],
     ["GPU power (W)", row => (row.power || {}).prefill_gpu_w ?? (row.group_power || {}).gpu_w_avg],
     ["GPU decode power (W)", row => (row.power || {}).decode_gpu_w],
     ["Estimated system power (W)", row => (row.power || {}).prefill_system_w_est ?? (row.group_power || {}).system_w_est],
@@ -3482,7 +3491,7 @@ function detailedResultsTable(run) {
   }), ...(row.requests || []).flatMap((request, index) => [
     ["Status", request.status], ["Prompt tokens", request.prompt_tokens],
     ["Output tokens", request.completion_tokens], ["Start offset (s)", request.start_offset_s], ["Time to first token (s)", request.ttft_s],
-    ["Decode (tk/s)", request.decode_tps], ["Decode time (s)", request.decode_s], ["Scoped decode tokens", request.decode_token_count], ["Wall time (s)", request.wall_s], ["Failure", request.message],
+    ["Decode (tk/s)", request.decode_tps], ["Decode time (s)", request.decode_s], ["Scoped decode tokens", request.decode_token_count], ["Request time (s)", phaseMetrics()?.requestSeconds(request) ?? null], ["Wall time (s)", request.wall_s], ["Failure", request.message],
   ].filter(([, value]) => value != null).map(([label, value]) =>
     `<tr class="colored-result-row" style="--table-color:${tableRowColor(run, row.model, modelUniverse())}"><td>${esc(row.model)}</td><td>${fmtTokens(row.target_tokens)}</td><td>${row.concurrency || 1}</td><td>${esc(sessionLabel(run, row))}</td><td>Request ${index + 1}: ${esc(label)}</td><td class="measure-cell">${esc(exactValue(label,value))}${label.startsWith("Output") ? estimatedMark(request) : ""}</td></tr>`))]).join("");
   return `<table><thead><tr><th>Model</th><th>Prompt</th><th>Queries</th><th>Session / planner</th><th>Measurement</th><th>Value</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -4151,7 +4160,7 @@ function graphCoverage(runs, models, keys, axis, levels) {
     else { out.unrecorded.push(row); out.unrecordedAt.add(value); }
   }
   // Offer the metrics that those undrawn tests did record, nearest in meaning first.
-  const order = ["per_request_decode_tps", "ttft_s", "group_output_tps", "wall_s", ...Object.keys(METRICS)];
+  const order = ["per_request_decode_tps", "ttft_s", "request_s", "group_output_tps", "wall_s", ...Object.keys(METRICS)];
   out.suggest = [...new Set(order)].filter(key => !keys.includes(key) && out.unrecorded.length
     && out.unrecorded.every(row => Number.isFinite(METRICS[key].get(row)))).slice(0, 3);
   // Group rates need each request's start time; older multi-query records lack it.
@@ -4303,7 +4312,7 @@ async function renderCompare() {
   });
   // Per-request timelines stay available where queries overlap.
   if (evidence && axis === "concurrency" && globalThis.WatteverConcurrency) {
-    const mapped = {group_output_tps: "output", decode_tps: "decode", prefill_tps: "prefill", wall_s: "batchwall", ttft_s: "ttft"}[keys.find(key => !missing.includes(key))] || "decode";
+    const mapped = {group_output_tps: "output", decode_tps: "decode", prefill_tps: "prefill", wall_s: "batchwall", request_s: "finish", ttft_s: "ttft"}[keys.find(key => !missing.includes(key))] || "decode";
     evidence.hidden = false;
     globalThis.WatteverConcurrency.render(evidence, {
       runs: measurementRuns(source), models, state: state.scaling, charts: Charts, compact: true, evidenceOnly: true, metric: mapped, prompt: levels[0],
@@ -4335,7 +4344,7 @@ function pick(run, model, size, mtp, metric, concurrency = state.comparisonConcu
   if (!key) return representative;
   const value = (metric.get(sorted[Math.floor((sorted.length-1)/2)]) + metric.get(representative))/2;
   const median = {...representative,summary_repeats:measured.length,_metricValues:{...representative._metricValues,[key]:value}};
-  if (["group_output_tps", "decode_tps", "per_request_decode_tps", "prefill_tps", "decode_s", "prefill_s"].includes(key)) { median._metricValues = {...median._metricValues, [key]:value}; if (key !== "group_output_tps") median[key] = value; }
+  if (["group_output_tps", "decode_tps", "per_request_decode_tps", "prefill_tps", "decode_s", "prefill_s", "request_s"].includes(key)) { median._metricValues = {...median._metricValues, [key]:value}; if (key !== "group_output_tps") median[key] = value; }
   else if (["j_per_1k_prefill","j_per_token_decode","prefill_gpu_w"].includes(key)) median.power = {...median.power,[key]:value};
   else median[key] = value;
   return median;
@@ -4462,7 +4471,7 @@ function compareTable(tracks, models, keys = selectedMetricKeys()) {
           const row = pick(track.run, model, size, track.mtp, metric, level);
           const value = row && row.status === "ok" ? metric.get(row) : null;
           const absent = row?.fail_kind === "timeout" ? `Timeout${row.timeout_budget_s || row.wall_s ? `<small>${fmt(row.timeout_budget_s || row.wall_s,0)} s limit</small>` : ""}` : "\u2014";
-          return `<td class="num measure-cell" data-measure="${key}">${value == null ? absent : (["wall_s","ttft_s"].includes(key) ? fmt(value,2) : n(value)) + metricEstimateMark(row, metric)}</td>`;
+          return `<td class="num measure-cell" data-measure="${key}">${value == null ? absent : (["wall_s","ttft_s","request_s"].includes(key) ? fmt(value,2) : n(value)) + metricEstimateMark(row, metric)}</td>`;
         }).join("");
         rows.push(`<tr class="colored-result-row" style="--table-color:${color}" data-model="${esc(model)}" data-benchmark="${esc(track.run.id)}"><td class="model-cell">${esc(model)}<small>${esc(quantizationLabel(representative))}</small></td><td class="num">${fmtTokens(size)}</td>${several ? `<td class="num">${level}</td>` : ""}<td class="benchmark-cell"><span class="table-benchmark-name" title="${esc(configurationFullTitle(track.run))}">${esc(track.name)}</span></td>${cells}<td>${statusCell(representative)}</td></tr>`);
       }

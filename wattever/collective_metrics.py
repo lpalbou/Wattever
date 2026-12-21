@@ -145,6 +145,41 @@ def collective_decode_phase(requests: List[Dict[str, Any]]) -> Optional[Dict[str
     return {"tps": tokens / duration, "decode_s": duration, "decode_tokens": tokens}
 
 
+def request_seconds(item: Dict[str, Any]) -> Optional[float]:
+    """Seconds from sending one request to its last observed output token."""
+    ttft, decode = item.get("ttft_s"), item.get("decode_s")
+    if len(_finite([ttft, decode])) == 2:
+        return ttft + decode
+    wall, tail = item.get("wall_s"), item.get("response_tail_s")
+    if len(_finite([wall, tail])) == 2 and wall >= tail:
+        return wall - tail
+    return None
+
+
+def request_time(requests: List[Dict[str, Any]], *, concurrency: int = 1) -> Optional[Dict[str, Any]]:
+    """Median request time of successful requests, with the batch's last-token instant when offsets are known.
+
+    Request time is TTFT plus the same request's decode time, so the two phases add up to it
+    exactly. Unlike wall_s it stops at the last token, before usage and transport teardown.
+    """
+    if not requests:
+        return None
+    seconds, last, offsets_known = [], 0.0, True
+    for item in requests:
+        value = request_seconds(item)
+        wall = item.get("wall_s")
+        if value is None or (wall is not None and (not _number(wall) or wall < 0 or value > wall + 1e-6)):
+            return None
+        seconds.append(value)
+        offset = 0 if concurrency <= 1 else item.get("start_offset_s")
+        if len(_finite([offset])) == 1:
+            last = max(last, offset + value)
+        else:
+            offsets_known = False
+    return {"request_s": _median(seconds), "shortest": min(seconds), "longest": max(seconds),
+            "sum_s": sum(seconds), "requests": len(seconds), "last_token_s": last if offsets_known else None}
+
+
 def collective_row_metrics(row: Dict[str, Any], *, partial: bool = False) -> Dict[str, Any]:
     """Return derived row metrics from per-request observations."""
     rows = request_rows(row)

@@ -76,3 +76,13 @@ assert.equal(vm.runInContext('storageMedian([0,2])',context),1);
 context.incomplete={status:'ok',concurrency:2,requests:[q(1,2),{status:'ok',decode_tps:888}]};
 assert.equal(vm.runInContext('requestDecodeRate(incomplete)',context),null);
 assert.match(fs.readFileSync('web/app.js','utf8'),/GPU decode energy per scoped decode token/);
+/* Request time: TTFT plus the same request's decode time, median over the requests, stopping at the last token. */
+const span=phase.requestTime(row);
+assert(Math.abs(span.request_s-((26.804153399993083+5.105244900012622)+(58.3408938000066+8.608976899995469))/2)<1e-9,'Median of send-to-last-token times');
+assert(Math.abs(span.shortest-31.909398300005705)<1e-9 && Math.abs(span.longest-66.94987070000207)<1e-9);
+assert(Math.abs(span.last_token_s-(66.94987070000207+.004237200002535246))<1e-9,'Last token of the batch after dispatch');
+assert.equal(phase.requestTime(single).request_s,1005,'Single request: TTFT + decode');
+assert.equal(phase.requestSeconds({wall_s:7,response_tail_s:5}),2,'Falls back to wall minus tail when phases are missing');
+assert.equal(phase.requestTime(bad),null,'Contradictory wall makes request time unavailable');
+assert.equal(phase.requestTime({status:'ok',concurrency:2,wall_s:10,requests:[q(1,2),{status:'failed'}]}),null,'An incomplete successful group has no request time');
+console.log('Request time tests passed');

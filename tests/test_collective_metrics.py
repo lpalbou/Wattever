@@ -1,6 +1,6 @@
 import unittest
 
-from wattever.collective_metrics import collective_decode_phase, collective_prefill_phase, collective_row_metrics, enrich_result_row
+from wattever.collective_metrics import collective_decode_phase, collective_prefill_phase, collective_row_metrics, enrich_result_row, request_time
 
 
 class CollectiveMetricsTests(unittest.TestCase):
@@ -143,6 +143,28 @@ class CollectiveMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(row["group_output_tps"], 200 / 12.0)
         self.assertNotIn("decode_tps", row)
         self.assertIn("group_wall_s", row["metric_sources"]["group_output_tps"])
+
+
+class RequestTimeTests(unittest.TestCase):
+    def test_request_time_is_ttft_plus_decode_and_stops_at_the_last_token(self):
+        requests = [{"status": "ok", "start_offset_s": 0.0, "ttft_s": 2.0, "decode_s": 4.0, "wall_s": 6.5, "response_tail_s": 0.5},
+                    {"status": "ok", "start_offset_s": 1.0, "ttft_s": 3.0, "decode_s": 5.0, "wall_s": 8.2, "response_tail_s": 0.2}]
+        span = request_time(requests, concurrency=2)
+        self.assertEqual(span["request_s"], 7.0)
+        self.assertEqual((span["shortest"], span["longest"], span["sum_s"], span["requests"]), (6.0, 8.0, 14.0, 2))
+        self.assertEqual(span["last_token_s"], 9.0)
+
+    def test_request_time_falls_back_to_wall_minus_tail_and_needs_offsets_for_the_batch_instant(self):
+        requests = [{"status": "ok", "wall_s": 6.5, "response_tail_s": 0.5}, {"status": "ok", "ttft_s": 1.0, "decode_s": 1.0}]
+        span = request_time(requests, concurrency=2)
+        self.assertEqual(span["request_s"], 4.0)
+        self.assertIsNone(span["last_token_s"], "Without start offsets the batch's last-token instant is unknown")
+        self.assertEqual(request_time([{"status": "ok", "ttft_s": 1.0, "decode_s": 1.0}])["last_token_s"], 2.0)
+
+    def test_request_time_is_unavailable_without_timings_or_with_contradictory_wall(self):
+        self.assertIsNone(request_time([{"status": "ok", "ttft_s": 1.0}]))
+        self.assertIsNone(request_time([{"status": "ok", "ttft_s": 3.0, "decode_s": 4.0, "wall_s": 5.0}]))
+        self.assertIsNone(request_time([]))
 
 
 if __name__ == "__main__":

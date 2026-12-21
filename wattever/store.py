@@ -414,6 +414,21 @@ def _csv_group_output_rate(row):
     return count / wall if count is not None and len(_finite([wall])) == 1 and wall > 0 and math.isfinite(count / wall) else None
 
 
+def _csv_request_time(row):
+    from .collective_metrics import collective_row_metrics, request_time
+    concurrency = row.get("concurrency") or 1
+    if concurrency <= 1:
+        if row.get("status") != "ok":
+            return {}
+        requests = [row]
+    else:
+        if not collective_row_metrics(row, partial=True):
+            return {}
+        requests = [request for request in row.get("requests", [])
+                    if isinstance(request, dict) and request.get("status") == "ok"]
+    return request_time(requests, concurrency=concurrency) or {}
+
+
 def _csv_phase(row, phase):
     from .collective_metrics import collective_decode_phase, collective_prefill_phase, collective_row_metrics
     if (row.get("concurrency") or 1) <= 1:
@@ -526,6 +541,8 @@ CSV_COLUMNS = [
     ("aggregate_completion_tokens", lambda r, _: _csv_completion_count(r)),
     ("completed_requests", lambda r, _: r.get("completed_requests")),
     ("wall_s", lambda r, _: r.get("wall_s")),
+    ("request_s", lambda r, _: _csv_request_time(r).get("request_s")),
+    ("last_token_s", lambda r, _: _csv_request_time(r).get("last_token_s") if (r.get("concurrency") or 1) > 1 else None),
     ("response_tail_s", lambda r, _: r.get("response_tail_s")),
     ("completion_tokens_estimated", lambda r, _: r.get("completion_tokens_estimated")),
     ("aggregate_completion_tokens_estimated", lambda r, _: r.get("aggregate_completion_tokens_estimated")),

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adds **Request time**: the time from sending a request to receiving its last token, which is that request's time to first token plus its decode time, so the two phases add up to it exactly at every query count. It is the new `Request time s` column of the live table (with the shortest and longest request and the batch's last-token instant on hover), a Results metric for graphs and tables, and the `request_s` column of both CSV exports; the helper CSV also has `last_token_s` for concurrent cases. Batch wall time is unchanged and still includes the response tail after the last token.
 - Capabilities opens on a leaderboard of every evaluation card, one row per configuration (model, quantization and reasoning). Its columns are the six suites, the mean, the evaluation time and the speed of the same model, machine and engine.
   - The mean scores every row on the questions all visible configurations share, because quick and full subsets differ.
   - Clicking a score opens its questions and answers.

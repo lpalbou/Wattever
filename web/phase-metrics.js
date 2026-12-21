@@ -57,7 +57,30 @@
     const seconds=unionDuration(intervals);
     return number(seconds) && seconds>0 && number(tokens/seconds)?{tps:tokens/seconds,prefill_s:seconds,prompt_tokens:tokens,intervals}:null;
   }
-  const api={decodePhase,prefillPhase,outputRate,unionDuration,currentScope};
+  /* Request time: from sending a request to its last observed output token, TTFT plus its own
+   * decode time. Unlike wall_s it stops at the last token, before usage and transport teardown. */
+  function requestSeconds(q) {
+    if(number(q.ttft_s) && q.ttft_s>=0 && number(q.decode_s) && q.decode_s>=0) return q.ttft_s+q.decode_s;
+    if(number(q.wall_s) && number(q.response_tail_s) && q.response_tail_s>=0 && q.wall_s>=q.response_tail_s) return q.wall_s-q.response_tail_s;
+    return null;
+  }
+  function requestTime(row,{partial=false}={}) {
+    const ok=requests(row,partial),n=row.concurrency || 1;
+    if(!ok.length) return null;
+    const seconds=[];let last=0,offsetsKnown=true;
+    for(const q of ok) {
+      const s=requestSeconds(q);
+      if(s===null || !validWall(q) || number(q.wall_s) && s>q.wall_s+0.000001) return null;
+      seconds.push(s);
+      const offset=n===1?0:q.start_offset_s;
+      if(number(offset) && offset>=0) last=Math.max(last,offset+s); else offsetsKnown=false;
+    }
+    const sorted=seconds.slice().sort((a,b)=>a-b), mid=sorted.length>>1;
+    const median=sorted.length%2 ? sorted[mid] : (sorted[mid-1]+sorted[mid])/2;
+    return {request_s:median,shortest:sorted[0],longest:sorted[sorted.length-1],sum_s:seconds.reduce((a,b)=>a+b,0),
+      requests:seconds.length,last_token_s:offsetsKnown ? last : null};
+  }
+  const api={decodePhase,prefillPhase,outputRate,requestTime,requestSeconds,unionDuration,currentScope};
   if(typeof module!=='undefined' && module.exports)module.exports=api;
   root.WatteverPhaseMetrics=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

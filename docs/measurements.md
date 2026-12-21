@@ -19,6 +19,7 @@ For one request, client timings use a monotonic clock with these boundaries:
 | `decode_s` | First observed nonempty output to **last observed nonempty output**. Prefill/TTFT and trailing usage, finish markers or EOF delivery are excluded. |
 | `response_tail_s` | Last observed output to completed stream delivery. This is separate from generation time. |
 | `wall_s` | Request start through completed response delivery, including all phases and transport tail. |
+| `request_s` | Request start to last observed output: `ttft_s` plus `decode_s` of the same request, so the two phases add up to it exactly. It stops at the last token, before the transport tail. A concurrent case reports the median over its successful requests; `last_token_s` is the instant after batch dispatch when the final request produced its last token. |
 | `prefill_tps` | Prompt tokens divided by client prefill-proxy time. |
 | `decode_tps` | Scoped decode tokens divided by decode time; **never** divided by end-to-end wall time. |
 | `group_output_tps` | Total completion tokens divided by end-to-end wall time; this is a separately labeled end-to-end rate. |
@@ -35,7 +36,7 @@ Server token usage supplies the output numerator. Hidden reasoning reported by t
 
 `timing_scope` records output kinds, reasoning usage provenance, first-chunk uncertainty and the decode end boundary. New records identify the last observed output boundary. Historical records can contain first-output-to-EOF durations; without a recorded last-output timestamp their transport tail cannot be recovered. Those derived decode values remain marked approximate. Historical raw observations are preserved rather than silently rewritten. Exported derived fields retain recorded values and sources for audit.
 
-Results exposes total decode throughput, per-request decode (the same decode tokens divided by the sum of each request's own first-to-last-token time), decode time, client-prefill-proxy time, and end-to-end output throughput as separate metrics. Axis switches preserve a metric's meaning or explicitly disable an unsupported combination. CSV includes scoped counts, request timing evidence and provenance. GPU decode energy covers the same first-to-last-output window as decode throughput. Whole-case GPU energy uses its independently sampled full-request window; it is not fabricated by adding incomplete or differently bounded phase windows. Provider-reported prompt/decode counters stay separate.
+Results exposes total decode throughput, per-request decode (the same decode tokens divided by the sum of each request's own first-to-last-token time), decode time, client-prefill-proxy time, request time (send to last token, the median over a case's requests), completion time (batch wall) and end-to-end output throughput as separate metrics. Axis switches preserve a metric's meaning or explicitly disable an unsupported combination. CSV includes scoped counts, request timing evidence and provenance. GPU decode energy covers the same first-to-last-output window as decode throughput. Whole-case GPU energy uses its independently sampled full-request window; it is not fabricated by adding incomplete or differently bounded phase windows. Provider-reported prompt/decode counters stay separate.
 
 ## Context and workload
 
