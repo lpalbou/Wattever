@@ -482,6 +482,9 @@ class EvaluationSetTests(unittest.TestCase):
                 self.assertEqual(status["current_step"]["done"], 0)
                 self.assertEqual([item["model"] for item in status["batch_models"]], ["fixture-model", "next-model"])
                 self.assertEqual([item["status"] for item in status["batch_models"]], ["running", "queued"])
+                # The roster names each set's requested reasoning level and profile, so an Off run and a Low run are told apart.
+                self.assertEqual([item["reasoning_effort"] for item in status["batch_models"]], [first["reasoning_effort"], next_set["reasoning_effort"]])
+                self.assertEqual([item["profile"] for item in status["batch_models"]], ["quick", "quick"])
                 self.assertGreaterEqual(status["progress"]["batch"]["remaining_s"], 120)
                 self.assertGreater(status["progress"]["batch"]["remaining_s"], status["progress"]["model"]["remaining_s"])
             finally:

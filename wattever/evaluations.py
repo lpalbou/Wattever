@@ -520,7 +520,8 @@ class EvaluationQueue:
             return {"running": self.running, "set_id": (self.manifest or {}).get("id"), "current_step": current,
                     "evaluation_set": manifest, "cancelling": self.cancel_event.is_set() and self.running,
                     "set_ids": ids, "position": position, "batch_id": ids[0] if ids else None,
-                    "batch_models": [{"set_id": item["id"], "model": item.get("model"), "status": item["status"]}
+                    "batch_models": [{"set_id": item["id"], "model": item.get("model"), "status": item["status"],
+                                      "reasoning_effort": item.get("reasoning_effort"), "profile": item.get("profile")}
                                      for item, _ in self.queue],
                     "pausing": self.pause_requested and self.paused_at is None, "paused": self.paused_at is not None,
                     "progress": self._progress(now, current)}

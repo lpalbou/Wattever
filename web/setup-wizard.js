@@ -421,17 +421,34 @@
       <div><dt>Estimated time left</dt><dd>${eta}</dd></div>
       </dl><div class="progress" role="progressbar" aria-label="${title} progress" aria-valuenow="${Math.round(100 * fraction)}"><div style="width:${100 * fraction}%"></div></div></div>`;
   }
+  const EFFORT_TITLES = {none:'Off', minimal:'Minimal', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high'};
+  function effortLabel(effort) {
+    if (effort == null || effort === '') return '';
+    return EFFORT_TITLES[effort] || String(effort);
+  }
+  function setBadge(set) {
+    // The reasoning level a set was requested with, and its profile: a run at "Off" and one at "Low" answer different
+    // question subsets with different budgets, so the card says which one is being measured.
+    if (!set) return '';
+    const parts = [];
+    const effort = effortLabel(set.reasoning_effort);
+    if (effort) parts.push(`Reasoning ${effort}`);
+    if (set.profile && set.profile !== 'custom') parts.push(set.profile === 'quick' ? 'Quick' : set.profile === 'full' ? 'Full' : set.profile);
+    return parts.length ? `<span class="wiz-badge wiz-set-badge" id="wizard-set-badge">${escape(parts.join(' · '))}</span>` : '';
+  }
   function modelList(status, wasOpen) {
     const models = status.batch_models || [];
     if (!models.some(item => item.model)) return '';
-    const names = models.map((item, i) => `${i + 1}. ${item.model || 'Model name unavailable'}`);
+    const names = models.map((item, i) => `${i + 1}. ${item.model || 'Model name unavailable'}${effortLabel(item.reasoning_effort) ? ` · reasoning ${effortLabel(item.reasoning_effort).toLowerCase()}` : ''}`);
     return `<details class="wiz-model-roster" id="wizard-model-roster"${wasOpen ? ' open' : ''}>
       <summary id="wizard-model-roster-toggle" aria-label="Models in this batch" title="${escape(names.join('\n'))}">i</summary>
       <div class="wiz-model-roster-list"><strong>Models in this batch</strong><ol>${models.map((item, i) => {
         const active = status.running && i === status.position;
         const labels = {completed:'Completed',partial:'Finished with errors',cancelled:'Stopped',queued:'Queued'};
         const label = active ? (status.paused ? 'Paused' : 'In progress') : labels[item.status] || (i < status.position ? 'Finished' : '');
-        return `<li${active ? ' aria-current="step"' : ''}><span>${escape(item.model || 'Model name unavailable')}</span>${label ? `<small>${label}</small>` : ''}</li>`;
+        const effort = effortLabel(item.reasoning_effort);
+        const detail = [effort ? `Reasoning ${effort.toLowerCase()}` : '', label].filter(Boolean).join(' · ');
+        return `<li${active ? ' aria-current="step"' : ''}><span>${escape(item.model || 'Model name unavailable')}</span>${detail ? `<small>${escape(detail)}</small>` : ''}</li>`;
       }).join('')}</ol></div></details>`;
   }
   function renderProgress(status) {
@@ -454,7 +471,7 @@
     const canResume = status.paused || status.pausing;
     const showTimings = status.progress || status.running;
     const roster = modelList(status, $('#wizard-model-roster')?.open);
-    card.innerHTML = `<header><div><div class="wiz-batch-heading"><span class="eyebrow" role="status">${phase}${ids.length ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span>${roster}</div><h3>${title}</h3></div>
+    card.innerHTML = `<header><div><div class="wiz-batch-heading"><span class="eyebrow" role="status">${phase}${ids.length ? ` · MODEL ${index + 1} OF ${ids.length}` : ''}</span>${roster}${setBadge(set)}</div><h3>${title}</h3></div>
       <div class="btn-row">${status.running ? `${status.batch_id ? `<button type="button" class="btn-sm" id="wizard-pause" ${disabled}>${status.paused ? 'Resume' : status.pausing ? 'Keep running' : 'Pause'}</button>` : ''}
         <button type="button" class="btn-sm btn-danger" id="wizard-stop" ${disabled}>${status.cancelling ? 'Stopping…' : 'Stop'}</button>` : `<button type="button" class="btn-sm" id="wizard-open-share">Open in Share</button>`}</div></header>
       ${controlError ? `<p class="wiz-error" role="alert">${escape(controlError)}</p>` : ''}
