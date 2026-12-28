@@ -74,6 +74,9 @@ def build(output_dir):
     (output / "index.html").write_text(html, encoding="utf-8")
     (output / ".nojekyll").write_text("", encoding="utf-8")
     shutil.copyfile(ROOT / "corpora" / "agentic-ai-oct2026.full.md", output / "corpus.md")
+    table = ROOT / "results" / "llm-benchmark-table.md"
+    if table.is_file():
+        shutil.copyfile(table, output / "llm-benchmark-table.md")
     build_catalog(output)
     build_capability_catalog(output)
     return output

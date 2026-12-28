@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Publishes the [LLM benchmark table](results/llm-benchmark-table.md), one markdown table of every evaluated model with system, engine, reasoning level, the six suite scores, mean, evaluation time and single-request speed; the Pages build copies it to the site as `llm-benchmark-table.md`.
 - The guided benchmark card on System shows a badge with the running set's requested reasoning level and profile (for example "Reasoning Low · Quick"), and the batch roster behind the (i) button names each model's level, so an Off run and a Low run of the same model are told apart while they run. `GET /api/evaluations/status` adds `reasoning_effort` and `profile` to each `batch_models` entry.
 - Adds **Request time**: the time from sending a request to receiving its last token, which is that request's time to first token plus its decode time, so the two phases add up to it exactly at every query count. It is the new `Request time s` column of the live table (with the shortest and longest request and the batch's last-token instant on hover), a Results metric for graphs and tables, and the `request_s` column of both CSV exports; the helper CSV also has `last_token_s` for concurrent cases. Batch wall time is unchanged and still includes the response tail after the last token.
 - Capabilities opens on a leaderboard of every evaluation card, one row per configuration (model, quantization and reasoning). Its columns are the six suites, the mean, the evaluation time and the speed of the same model, machine and engine.
