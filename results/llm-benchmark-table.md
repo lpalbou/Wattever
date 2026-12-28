@@ -1,8 +1,8 @@
 # LLM benchmark table
 
-Capability and speed of local and cloud language models, measured with Wattever's quick protocol. It has six suites (IFEval, MMLU-Pro, LongBench, AIME, BFCL and SuperGPQA), and Mean is their average. Speed is measured with one request at a time; prefill and decode are given at 5k and 80k prompt tokens.
+Capability and speed of local and cloud language models, measured with Wattever's quick protocol. It has six suites (IFEval, MMLU-Pro, LongBench, AIME, BFCL and SuperGPQA), and Mean is their average. Speed is measured with one request at a time; prefill and decode are given at 5k and 80k prompt tokens. Throughput with 1 to 8 simultaneous requests is in the [concurrency sweeps](concurrency-sweeps-2026-12-28.md).
 
-Updated 2026-12-28 21:40 (Europe/Paris)
+Updated 2026-12-29 00:16 (Europe/Paris)
 
 Legend: Reasoning = effort level; always = thinking cannot be turned off, run at the model default; default = speed-only run at the engine default. Rows with blank scores are speed-only measurements, placed under the measured row of the same model for comparison. Bold = best value in the column among the ranked rows (Output tokens and the estimates in italics are not ranked). Output tokens = completion tokens (reasoning + answer) reported by the engine or API, summed over the six suites, one pass over the questions the row is scored on: 960 for local rows at low to xhigh, 1,351 for all others; failed requests without usage count as 0. System: 2x5070ti = PC with 2 × RTX 5070 Ti; M5 Ultra 64GPU = Mac M5 Ultra 96 GB (64-core GPU); cloud = hosted API. No row comes from an M5 Max. Scores are % correct on Wattever's quick protocol; Mean = average of the 6 suites.
 
