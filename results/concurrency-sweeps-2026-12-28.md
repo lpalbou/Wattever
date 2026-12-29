@@ -26,16 +26,16 @@ The two systems use different quants of each model, so the ratios compare comple
 
 ## Summary
 
-| Model | PC variant | PC / Mac at 1 req, range | PC / Mac at 8 req, range | Where the Mac leads |
-|---|---|---:|---:|---|
-| Qwen4-35B-A3B | no MTP | 0.57–0.71× | 0.91–1.05× | Every size at 1, 2 and 4 requests; within about 10 % either way at 8 |
-| Qwen4-35B-A3B | MTP 2 | 0.85–1.25× | 0.96–1.04× | 20k at 1 request (by 15 %), 10k at 2 requests (by 11 %); otherwise level or behind |
-| Qwen3.8-27B | no MTP | 1.18–1.96× | 2.15–2.97× | Nowhere |
-| Qwen3.8-27B | MTP 3 | 2.07–3.07× | 2.59–3.02× | Nowhere |
-| Muse Glimmer 1.5 30B | no drafter | 1.33–1.71× | 1.74–2.18× | Nowhere |
-| Muse Glimmer 1.5 30B | DFlash2 | 1.71–4.06× | 1.92–2.34× | Nowhere |
+| Model | PC variant | PC / Mac at 1 req, range | PC / Mac at 8 req, range | Tuned PC / Mac, 1 req; 8 req | Where the Mac leads |
+| --- | --- | ---: | ---: | ---: | --- |
+| Qwen4-35B-A3B | no MTP | 0.57–0.71× | 0.91–1.05× | 0.69–1.10×; 1.10–2.24× | Every size at 1, 2 and 4 requests; within about 10 % either way at 8 |
+| Qwen4-35B-A3B | MTP 2 | 0.85–1.25× | 0.96–1.04× | — | 20k at 1 request (by 15 %), 10k at 2 requests (by 11 %); otherwise level or behind |
+| Qwen3.8-27B | no MTP | 1.18–1.96× | 2.15–2.97× | — | Nowhere |
+| Qwen3.8-27B | MTP 3 | 2.07–3.07× | 2.59–3.02× | 1.57–3.46×; 1.84–4.20× | Nowhere |
+| Muse Glimmer 1.5 30B | no drafter | 1.33–1.71× | 1.74–2.18× | 1.00–2.05×; 1.60–4.40× | Nowhere |
+| Muse Glimmer 1.5 30B | DFlash2 | 1.71–4.06× | 1.92–2.34× | — | Nowhere |
 
-A ratio above 1 means the PC is faster. Each range covers the five prompt sizes.
+A ratio above 1 means the PC is faster. Each range covers the five prompt sizes. "Tuned" is the pipeline-parallel setup of 29 December, listed on the row of the variant it started from; see [Concurrency tuning](#concurrency-tuning-29-dec-2026). The last column describes the 28 December runs.
 
 ## Qwen4-35B-A3B
 
@@ -186,7 +186,7 @@ A ratio above 1 means the PC is faster. Each range covers the five prompt sizes.
 - **Speculative decoding:** on the PC it multiplies single-request throughput by 1.0 to 2.9. With 8 requests the effect is between −8 % and +12 %, except at 512 tokens, where Qwen3.8-27B and Muse gain 35 %.
 - **Repeat spread:** each figure averages only two repeats. With one request, the faster PC repeat was up to 35 % above the slower one. On the Mac the gap was 4.3 times for Qwen4 at 512 tokens, 79 % at 5k and 45 % at 10k, and up to 54 % for the other two models. Treat small single-request differences as noise.
 
-## PC cooling during the sweeps
+## PC cooling during the 28 Dec sweeps
 
 | Sweep | Peak °C (GPU0 / GPU1) | GPU0 fan mean / max | GPU1 fan mean / max | GPU0 power mean / max | GPU1 power mean / max |
 |---|---:|---:|---:|---:|---:|
@@ -198,4 +198,335 @@ A ratio above 1 means the PC is faster. Each range covers the five prompt sizes.
 | Muse, DFlash2 | 64 / 56 | 28 / 32 % | 28 / 31 % | 128 / 171 W | 125 / 170 W |
 | Muse, no drafter | 63 / 55 | 30 / 33 % | 29 / 33 % | 133 / 183 W | 130 / 182 W |
 
-Neither card passed 64 °C. GPU1 reported 0 % fan speed throughout both Qwen4 MTP sweeps.
+Neither card passed 64 °C in these sweeps. GPU1 reported 0 % fan speed throughout both Qwen4 MTP sweeps.
+
+## Concurrency tuning, 29 Dec 2026
+
+### Method
+
+This study looked for vLLM settings that serve 4 to 8 simultaneous requests faster on the PC. It used a short protocol: prompts of 5,000 and 10,000 tokens at 4 and 8 requests (also 16 in the 16-slot tests), 512-token answers, 2 repeats, unique prompts and no prefix cache. Each experiment changed one thing at a time, except where the name shows two. The best setup per model was then run through the full sweep.
+
+Repeating the unchanged Muse baseline gave results 5 to 17 % higher than in the 28 December sweep. Gains under 10 % are therefore not called improvements.
+
+- **TP=2** (tensor parallel) splits every layer across both cards. All 28 December runs used it.
+- **PP=2** (pipeline parallel) puts the first part of the layers on one card and the rest on the other.
+- **Decode tok/s per request** is the mean writing speed of one request, without the time spent reading its prompt.
+
+### Experiments: Muse Glimmer 1.5 30B
+
+No drafter, reasoning low, BF16 KV and 8 slots unless noted. The reference is the baseline repeat.
+
+| Configuration | Run file | KV pool | Peak °C (GPU0 / GPU1) | Max power |
+|---|---|---:|---:|---:|
+| Baseline repeat | `20261229-040424_rtx-5070-ti_3acbc7d767` | 569,821 | 58 / 51 | 178 / 177 W |
+| Baseline, 28 Dec sweep | `20261228-222507_rtx-5070-ti_6e038dbd14` | 569,821 | 63 / 55 | 183 / 182 W |
+| FP8 KV | `20261229-065729_rtx-5070-ti_7b098aec21` | 1,032,561 | 56 / 51 | 169 / 168 W |
+| CUDA graph mode FULL | `20261229-070509_rtx-5070-ti_2757e5b2aa` | 577,469 | 59 / 53 | 178 / 178 W |
+| Batch 8,192 | `20261229-041239_rtx-5070-ti_c854e2094d` | 375,230 | 61 / 54 | 178 / 177 W |
+| Batch 16,384, context 131,072 | `20261229-071355_rtx-5070-ti_3157ebb989` | 138,937 | 63 / 56 | 179 / 179 W |
+| 16 slots | `20261229-043220_rtx-5070-ti_41231ac0f5` | 554,523 | 62 / 54 | 180 / 179 W |
+| PP=2 | `20261229-042530_rtx-5070-ti_5a46178ea6` | 488,384 | 72 / 66 | 258 / 261 W |
+| PP=2 + FP8 KV | `20261229-072216_rtx-5070-ti_806ed941eb` | 883,208 | 72 / 66 | 242 / 252 W |
+| PP=2, 16 slots | `20261229-072931_rtx-5070-ti_b1184a7cd7` | 488,384 | 74 / 67 | 247 / 257 W |
+
+| Configuration | Prompt × requests | Total out tok/s (repeats) | vs reference | Decode tok/s per request | TTFT | Tokens per answer |
+|---|---|---:|---:|---:|---:|---:|
+| Baseline repeat | 5k × 4 | 103 (102 / 104) | reference | 55.2 | 5.4 s | 271 |
+| Baseline repeat | 5k × 8 | 127 (127 / 126) | reference | 36.4 | 8.8 s | 272 |
+| Baseline repeat | 10k × 4 | 70 (68 / 72) | reference | 45.6 | 9.1 s | 284 |
+| Baseline repeat | 10k × 8 | 78 (78 / 79) | reference | 27.6 | 14.4 s | 274 |
+| Baseline, 28 Dec sweep | 5k × 4 | 97 (98 / 97) | −5 % | 54.6 | 6.5 s | 287 |
+| Baseline, 28 Dec sweep | 5k × 8 | 118 (117 / 119) | −7 % | 34.7 | 9.9 s | 284 |
+| Baseline, 28 Dec sweep | 10k × 4 | 60 (59 / 61) | −14 % | 42.4 | 10.4 s | 261 |
+| Baseline, 28 Dec sweep | 10k × 8 | 68 (67 / 69) | −13 % | 25.1 | 16.7 s | 261 |
+| FP8 KV | 5k × 4 | 106 (108 / 104) | +3 % | 62.8 | 5.8 s | 274 |
+| FP8 KV | 5k × 8 | 133 (132 / 135) | +5 % | 44.4 | 9.4 s | 277 |
+| FP8 KV | 10k × 4 | 71 (71 / 71) | +1 % | 52.2 | 9.6 s | 281 |
+| FP8 KV | 10k × 8 | 85 (82 / 88) | +8 % | 33.1 | 15.2 s | 297 |
+| CUDA graph mode FULL | 5k × 4 | 102 (101 / 102) | −1 % | 55.1 | 5.8 s | 271 |
+| CUDA graph mode FULL | 5k × 8 | 120 (120 / 120) | −5 % | 35.9 | 9.6 s | 270 |
+| CUDA graph mode FULL | 10k × 4 | 67 (66 / 67) | −5 % | 45.0 | 9.7 s | 264 |
+| CUDA graph mode FULL | 10k × 8 | 74 (73 / 74) | −6 % | 26.5 | 15.4 s | 262 |
+| Batch 8,192 | 5k × 4 | 94 (90 / 99) | −8 % | 62.3 | 6.0 s | 292 |
+| Batch 8,192 | 5k × 8 | 123 (120 / 126) | −3 % | 48.4 | 11.8 s | 270 |
+| Batch 8,192 | 10k × 4 | 67 (68 / 66) | −4 % | 61.6 | 11.3 s | 273 |
+| Batch 8,192 | 10k × 8 | 76 (74 / 77) | −3 % | 38.5 | 21.6 s | 269 |
+| Batch 16,384, context 131,072 | 5k × 4 | 103 (104 / 102) | +0 % | 62.0 | 6.0 s | 277 |
+| Batch 16,384, context 131,072 | 5k × 8 | 118 (121 / 116) | −6 % | 51.6 | 11.9 s | 265 |
+| Batch 16,384, context 131,072 | 10k × 4 | 68 (69 / 66) | −4 % | 62.0 | 11.4 s | 275 |
+| Batch 16,384, context 131,072 | 10k × 8 | 78 (76 / 80) | −1 % | 47.0 | 22.7 s | 284 |
+| 16 slots | 5k × 4 | 99 (98 / 101) | −3 % | 55.1 | 5.7 s | 266 |
+| 16 slots | 5k × 8 | 124 (123 / 124) | −2 % | 36.0 | 9.3 s | 275 |
+| 16 slots | 5k × 16 | 134 (131 / 136) | — | 20.6 | 15.3 s | 264 |
+| 16 slots | 10k × 4 | 70 (67 / 72) | −1 % | 45.6 | 9.6 s | 296 |
+| 16 slots | 10k × 8 | 76 (77 / 76) | −3 % | 26.9 | 15.2 s | 272 |
+| 16 slots | 10k × 16 | 82 (80 / 83) | — | 14.9 | 26.9 s | 275 |
+| PP=2 | 5k × 4 | 111 (109 / 114) | +9 % | 40.9 | 2.4 s | 274 |
+| PP=2 | 5k × 8 | 178 (176 / 179) | +40 % | 34.8 | 4.1 s | 270 |
+| PP=2 | 10k × 4 | 101 (99 / 103) | +44 % | 40.4 | 3.8 s | 266 |
+| PP=2 | 10k × 8 | 130 (129 / 130) | +66 % | 30.3 | 5.9 s | 274 |
+| PP=2 + FP8 KV | 5k × 4 | 125 (127 / 124) | +22 % | 48.7 | 2.7 s | 259 |
+| PP=2 + FP8 KV | 5k × 8 | 199 (195 / 202) | +57 % | 44.3 | 4.4 s | 280 |
+| PP=2 + FP8 KV | 10k × 4 | 107 (106 / 109) | +53 % | 46.0 | 4.2 s | 292 |
+| PP=2 + FP8 KV | 10k × 8 | 148 (143 / 152) | +88 % | 37.3 | 6.4 s | 278 |
+| PP=2, 16 slots | 5k × 4 | 111 (108 / 114) | +8 % | 41.0 | 2.6 s | 269 |
+| PP=2, 16 slots | 5k × 8 | 171 (165 / 177) | +35 % | 35.2 | 4.6 s | 272 |
+| PP=2, 16 slots | 5k × 16 | 238 (239 / 237) | — | 26.1 | 6.6 s | 266 |
+| PP=2, 16 slots | 10k × 4 | 94 (98 / 91) | +34 % | 41.0 | 4.3 s | 280 |
+| PP=2, 16 slots | 10k × 8 | 131 (132 / 130) | +67 % | 30.1 | 6.5 s | 278 |
+| PP=2, 16 slots | 10k × 16 | 167 (167 / 167) | — | 21.2 | 10.7 s | 272 |
+
+Batch 16,384 did not start at the full 262,144-token context, so it ran at 131,072.
+
+### Experiments: Qwen3.8-27B
+
+Reasoning off, FP8 KV, 8 slots and MTP 3 unless noted. The reference is the 28 December sweep.
+
+| Configuration | Run file | KV pool | Peak °C (GPU0 / GPU1) | Max power |
+|---|---|---:|---:|---:|
+| Baseline, 28 Dec sweep (TP=2, MTP 3) | `20261228-215702_rtx-5070-ti_a7f1930035` | 186,573 | 63 / 54 | 165 / 166 W |
+| Baseline repeat | `20261229-073935_rtx-5070-ti_2b3c9fae8e` | 186,573 | 54 / 50 | 146 / 150 W |
+| 16 slots | `20261229-080340_rtx-5070-ti_02aafb6dc6` | 186,573 | 58 / 52 | 155 / 156 W |
+| PP=2, no MTP | `20261229-075333_rtx-5070-ti_ce3640f5d7` | 207,257 | 66 / 61 | 208 / 219 W |
+| PP=2, MTP 3, 41/23 layers, text only | `20261229-085555_rtx-5070-ti_921d2832e4` | 84,260 | 69 / 49 | 249 / 152 W |
+
+| Configuration | Prompt × requests | Total out tok/s (repeats) | vs reference | Decode tok/s per request | TTFT | Tokens per answer |
+|---|---|---:|---:|---:|---:|---:|
+| Baseline, 28 Dec sweep (TP=2, MTP 3) | 5k × 4 | 107 (110 / 105) | reference | 66.7 | 4.1 s | 225 |
+| Baseline, 28 Dec sweep (TP=2, MTP 3) | 5k × 8 | 124 (126 / 122) | reference | 41.0 | 7.1 s | 226 |
+| Baseline, 28 Dec sweep (TP=2, MTP 3) | 10k × 4 | 65 (69 / 61) | reference | 54.0 | 8.0 s | 232 |
+| Baseline, 28 Dec sweep (TP=2, MTP 3) | 10k × 8 | 72 (76 / 69) | reference | 31.3 | 13.9 s | 239 |
+| Baseline repeat | 5k × 4 | 100 (91 / 108) | −7 % | 57.1 | 4.0 s | 221 |
+| Baseline repeat | 5k × 8 | 122 (124 / 120) | −2 % | 38.3 | 7.1 s | 225 |
+| Baseline repeat | 10k × 4 | 69 (71 / 66) | +6 % | 50.8 | 7.3 s | 236 |
+| Baseline repeat | 10k × 8 | 73 (72 / 75) | +1 % | 28.3 | 13.1 s | 236 |
+| 16 slots | 5k × 4 | 103 (100 / 107) | −4 % | 60.7 | 3.8 s | 220 |
+| 16 slots | 5k × 8 | 122 (121 / 123) | −2 % | 38.7 | 7.0 s | 216 |
+| 16 slots | 5k × 16 | 126 (125 / 127) | — | 26.4 | 12.5 s | 222 |
+| 16 slots | 10k × 4 | 69 (66 / 72) | +6 % | 52.2 | 7.4 s | 236 |
+| 16 slots | 10k × 8 | 70 (68 / 71) | −3 % | 29.3 | 12.9 s | 221 |
+| 16 slots | 10k × 16 | 68 (68 / 69) | — | 19.0 | 24.3 s | 230 |
+| PP=2, no MTP | 5k × 4 | 70 (70 / 71) | −35 % | 21.2 | 1.8 s | 218 |
+| PP=2, no MTP | 5k × 8 | 110 (109 / 110) | −11 % | 18.5 | 3.4 s | 216 |
+| PP=2, no MTP | 10k × 4 | 61 (61 / 60) | −6 % | 19.8 | 3.1 s | 269 |
+| PP=2, no MTP | 10k × 8 | 83 (82 / 84) | +15 % | 15.9 | 5.7 s | 247 |
+| PP=2, MTP 3, 41/23 layers, text only | 5k × 4 | 109 (105 / 113) | +1 % | 38.1 | 2.1 s | 218 |
+| PP=2, MTP 3, 41/23 layers, text only | 5k × 8 | 116 (107 / 124) | −7 % | 35.2 | 3.9 s | 216 |
+| PP=2, MTP 3, 41/23 layers, text only | 10k × 4 | 84 (77 / 90) | +29 % | 34.0 | 3.3 s | 225 |
+| PP=2, MTP 3, 41/23 layers, text only | 10k × 8 | 77 (79 / 74) | +6 % | 26.9 | 6.6 s | 232 |
+
+These did not run, each tried twice:
+
+- **PP=2 with MTP 3, default layer split and image input:** out of memory on GPU1. It started once image input was off, the layers were split 41/23 and the KV cache was smaller.
+- **Batch 8,192:** the server started but failed its smoke test.
+- **Batch 16,384:** out of memory on both cards.
+
+### Experiments: Qwen4-35B-A3B
+
+Reasoning off, FP8 KV, 8 slots. The reference is the 28 December sweep without MTP.
+
+| Configuration | Run file | KV pool | Peak °C (GPU0 / GPU1) | Max power |
+|---|---|---:|---:|---:|
+| TP=2, no MTP, 28 Dec sweep | `20261228-204233_rtx-5070-ti_1d753fc0a3` | 198,535 | 58 / 52 | 149 / 133 W |
+| TP=2, MTP 2, 28 Dec sweep | `20261228-230753_rtx-5070-ti_06256911e0` | 161,183 | 61 / 52 | 142 / 100 W |
+| PP=2, no MTP | `20261229-084035_rtx-5070-ti_1bf82fe26a` | 210,100 | 57 / 53 | 214 / 223 W |
+
+| Configuration | Prompt × requests | Total out tok/s (repeats) | vs reference | Decode tok/s per request | TTFT | Tokens per answer |
+|---|---|---:|---:|---:|---:|---:|
+| TP=2, no MTP, 28 Dec sweep | 5k × 4 | 128 (124 / 131) | reference | 58.2 | 2.7 s | 199 |
+| TP=2, no MTP, 28 Dec sweep | 5k × 8 | 156 (163 / 149) | reference | 36.3 | 4.2 s | 206 |
+| TP=2, no MTP, 28 Dec sweep | 10k × 4 | 88 (87 / 89) | reference | 46.4 | 4.4 s | 212 |
+| TP=2, no MTP, 28 Dec sweep | 10k × 8 | 110 (109 / 111) | reference | 30.1 | 7.2 s | 214 |
+| TP=2, MTP 2, 28 Dec sweep | 5k × 4 | 150 (147 / 154) | +18 % | 84.6 | 2.5 s | 208 |
+| TP=2, MTP 2, 28 Dec sweep | 5k × 8 | 160 (160 / 159) | +2 % | 65.0 | 3.9 s | 204 |
+| TP=2, MTP 2, 28 Dec sweep | 10k × 4 | 110 (107 / 112) | +25 % | 74.2 | 4.1 s | 217 |
+| TP=2, MTP 2, 28 Dec sweep | 10k × 8 | 109 (108 / 110) | −1 % | 51.7 | 7.2 s | 213 |
+| PP=2, no MTP | 5k × 4 | 169 (155 / 184) | +33 % | 67.5 | 1.6 s | 212 |
+| PP=2, no MTP | 5k × 8 | 286 (289 / 282) | +83 % | 59.4 | 1.9 s | 209 |
+| PP=2, no MTP | 10k × 4 | 162 (153 / 171) | +85 % | 64.9 | 1.9 s | 216 |
+| PP=2, no MTP | 10k × 8 | 226 (227 / 225) | +105 % | 51.4 | 2.9 s | 216 |
+
+PP=2 with MTP 2 failed to start twice with "CUDA driver error: device not ready".
+
+### Tuned full sweeps
+
+These use the full protocol of the 28 December sweeps.
+
+| Model | Run file | Setup | KV pool |
+|---|---|---|---:|
+| Qwen4-35B-A3B | `20261229-094132_rtx-5070-ti_5d824d4af2` | PP=2, no MTP, 8 slots | 210,100 |
+| Muse Glimmer 1.5 30B | `20261229-090404_rtx-5070-ti_39aad91d8e` | PP=2, FP8 KV, no drafter, reasoning low, 16 slots | 879,465 |
+| Qwen3.8-27B | `20261229-091632_rtx-5070-ti_52e9d02d4c` | PP=2, 41/23 layers, MTP 3, text only, 8 slots | 96,503 |
+
+#### Qwen4-35B-A3B, tuned
+
+| Prompt | 1 req: out tok/s (TTFT) | 2 req | 4 req | 8 req | 8 req: out tok/s (TTFT) |
+|---|---:|---:|---:|---:|---:|
+| 512 | 80 (0.3 s) | 1.43× | 2.56× | 4.29× | 343 (1.1 s) |
+| 2,000 | 76 (0.4 s) | 1.50× | 2.78× | 4.73× | 361 (1.1 s) |
+| 5,000 | 69 (1.0 s) | 1.50× | 2.66× | 4.15× | 289 (1.8 s) |
+| 10,000 | 68 (0.9 s) | 1.43× | 2.21× | 3.42× | 232 (2.9 s) |
+| 20,000 | 61 (1.4 s) | 1.38× | 2.07× | 2.26× | 137 (4.8 s) |
+
+1 request, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 no MTP | TP=2 MTP 2 | Mac | Tuned / TP=2 no MTP | Tuned / TP=2 MTP 2 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 80 (0.3 s) | 72 (0.3 s) | 138 (0.3 s) | 111 (0.9 s) | 1.11× | 0.58× | 0.72× |
+| 2,000 | 76 (0.4 s) | 66 (0.7 s) | 121 (0.6 s) | 110 (0.7 s) | 1.16× | 0.63× | 0.69× |
+| 5,000 | 69 (1.0 s) | 55 (1.2 s) | 86 (1.1 s) | 77 (1.3 s) | 1.27× | 0.81× | 0.90× |
+| 10,000 | 68 (0.9 s) | 44 (2.2 s) | 80 (1.5 s) | 78 (1.4 s) | 1.54× | 0.85× | 0.88× |
+| 20,000 | 61 (1.4 s) | 37 (3.1 s) | 47 (3.0 s) | 55 (2.1 s) | 1.62× | 1.29× | 1.10× |
+
+8 requests, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 no MTP | TP=2 MTP 2 | Mac | Tuned / TP=2 no MTP | Tuned / TP=2 MTP 2 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 343 (1.1 s) | 322 (1.3 s) | 324 (1.1 s) | 313 (0.9 s) | 1.07× | 1.06× | 1.10× |
+| 2,000 | 361 (1.1 s) | 227 (2.3 s) | 239 (2.3 s) | 250 (1.9 s) | 1.59× | 1.51× | 1.44× |
+| 5,000 | 289 (1.8 s) | 156 (4.2 s) | 160 (3.9 s) | 153 (3.8 s) | 1.85× | 1.81× | 1.88× |
+| 10,000 | 232 (2.9 s) | 110 (7.2 s) | 109 (7.2 s) | 105 (6.9 s) | 2.11× | 2.14× | 2.22× |
+| 20,000 | 137 (4.8 s) | 59 (13.0 s) | 63 (14.2 s) | 61 (12.9 s) | 2.33× | 2.16× | 2.24× |
+
+#### Muse Glimmer 1.5 30B, tuned
+
+| Prompt | 1 req: out tok/s (TTFT) | 2 req | 4 req | 8 req | 8 req: out tok/s (TTFT) |
+|---|---:|---:|---:|---:|---:|
+| 512 | 49 (0.3 s) | 1.74× | 3.36× | 6.11× | 296 (1.4 s) |
+| 2,000 | 45 (0.7 s) | 1.63× | 2.99× | 5.14× | 233 (3.1 s) |
+| 5,000 | 42 (1.0 s) | 1.67× | 2.82× | 4.55× | 190 (4.7 s) |
+| 10,000 | 39 (1.8 s) | 1.58× | 2.48× | 3.51× | 137 (7.4 s) |
+| 20,000 | 33 (3.0 s) | 1.61× | 2.11× | 2.74× | 91 (12.5 s) |
+
+1 request, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 no drafter | TP=2 DFlash2 | Mac | Tuned / TP=2 no drafter | Tuned / TP=2 DFlash2 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 49 (0.3 s) | 67 (0.4 s) | 196 (0.3 s) | 48 (0.5 s) | 0.72× | 0.25× | 1.00× |
+| 2,000 | 45 (0.7 s) | 56 (0.8 s) | 105 (1.0 s) | 42 (1.1 s) | 0.81× | 0.43× | 1.07× |
+| 5,000 | 42 (1.0 s) | 46 (1.9 s) | 66 (1.8 s) | 33 (2.8 s) | 0.92× | 0.63× | 1.25× |
+| 10,000 | 39 (1.8 s) | 37 (3.3 s) | 47 (3.3 s) | 24 (5.5 s) | 1.06× | 0.84× | 1.65× |
+| 20,000 | 33 (3.0 s) | 28 (6.4 s) | 28 (6.7 s) | 16 (11.4 s) | 1.20× | 1.20× | 2.05× |
+
+8 requests, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 no drafter | TP=2 DFlash2 | Mac | Tuned / TP=2 no drafter | Tuned / TP=2 DFlash2 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 296 (1.4 s) | 322 (2.5 s) | 433 (2.3 s) | 185 (2.6 s) | 0.92× | 0.68× | 1.60× |
+| 2,000 | 233 (3.1 s) | 185 (5.6 s) | 196 (5.1 s) | 98 (11.7 s) | 1.26× | 1.19× | 2.38× |
+| 5,000 | 190 (4.7 s) | 118 (9.9 s) | 113 (9.0 s) | 54 (31.7 s) | 1.61× | 1.69× | 3.52× |
+| 10,000 | 137 (7.4 s) | 68 (16.7 s) | 67 (15.9 s) | 32 (53.4 s) | 2.02× | 2.05× | 4.29× |
+| 20,000 | 91 (12.5 s) | 43 (30.2 s) | 40 (30.4 s) | 21 (99.4 s) | 2.10× | 2.29× | 4.40× |
+
+#### Qwen3.8-27B, tuned
+
+| Prompt | 1 req: out tok/s (TTFT) | 2 req | 4 req | 8 req | 8 req: out tok/s (TTFT) |
+|---|---:|---:|---:|---:|---:|
+| 512 | 79 (0.6 s) | 1.04× | 2.07× | 3.49× | 275 (1.2 s) |
+| 2,000 | 78 (0.6 s) | 0.93× | 1.52× | 2.36× | 183 (2.6 s) |
+| 5,000 | 62 (1.0 s) | 1.08× | 1.55× | 1.97× | 123 (4.1 s) |
+| 10,000 | 54 (1.8 s) | 1.69× | 1.49× | 1.41× | 76 (8.0 s) |
+| 20,000 | 48 (2.6 s) | 1.13× | 1.15× | 1.20× | 57 (17.2 s) |
+
+1 request, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 MTP 3 | Mac | Tuned / TP=2 MTP 3 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|
+| 512 | 79 (0.6 s) | 121 (0.4 s) | 39 (1.0 s) | 0.65× | 2.01× |
+| 2,000 | 78 (0.6 s) | 102 (0.6 s) | 49 (1.2 s) | 0.76× | 1.57× |
+| 5,000 | 62 (1.0 s) | 68 (1.5 s) | 32 (3.5 s) | 0.91× | 1.94× |
+| 10,000 | 54 (1.8 s) | 50 (2.8 s) | 24 (6.1 s) | 1.08× | 2.31× |
+| 20,000 | 48 (2.6 s) | 34 (5.9 s) | 14 (12.9 s) | 1.42× | 3.46× |
+
+8 requests, out tok/s (TTFT):
+
+| Prompt | Tuned | TP=2 MTP 3 | Mac | Tuned / TP=2 MTP 3 | Tuned / Mac |
+|---|---:|---:|---:|---:|---:|
+| 512 | 275 (1.2 s) | 436 (1.4 s) | 150 (2.9 s) | 0.63× | 1.84× |
+| 2,000 | 183 (2.6 s) | 221 (3.5 s) | 86 (8.3 s) | 0.83× | 2.14× |
+| 5,000 | 123 (4.1 s) | 124 (7.1 s) | 44 (18.9 s) | 0.99× | 2.80× |
+| 10,000 | 76 (8.0 s) | 72 (13.9 s) | 24 (38.1 s) | 1.06× | 3.19× |
+| 20,000 | 57 (17.2 s) | 37 (27.2 s) | 14 (71.4 s) | 1.54× | 4.20× |
+
+### Agent serving recipes
+
+"Per agent" is the mean decode speed of one request while it is writing. Answers were short (about 200 to 300 tokens), prompts were unique and the prefix cache was off in every measurement.
+
+| Model | Use | Prompt | 4 agents: per agent / TTFT | 8 agents: per agent / TTFT | 8 agents total | KV pool | Peak C |
+|---|---|---|---|---|---|---|---|
+| Qwen4-35B-A3B, PP=2 | agents, reasoning off | 5k | 69 tok/s / 1.2 s | 59 tok/s / 1.8 s | 289 tok/s | 210,100 | 67/60 |
+| | | 10k | 62 / 1.9 s | 53 / 2.9 s | 232 | | |
+| Muse 1.5, PP=2 + FP8 KV | agents, reasoning low | 5k | 47 / 3.1 s | 42 / 4.7 s | 190 | 879,465 | 74/67 |
+| | | 10k | 45 / 4.9 s | 36 / 7.4 s | 137 | | |
+| Qwen3.8-27B, TP=2 + MTP 3 | short prompts, reasoning off | 5k | 67 / 4.1 s | 41 / 7.1 s | 124 | 186,573 | 63/54 |
+| | | 10k | 54 / 8.0 s | 31 / 13.9 s | 72 | | |
+| Qwen3.8-27B, PP=2 + MTP 3, 41/23 layers | long prompts, reasoning off | 5k | 36 / 2.6 s | 35 / 4.1 s | 123 | 96,503 | 72/55 |
+| | | 10k | 34 / 3.9 s | 28 / 8.0 s | 76 | | |
+
+Peak °C is GPU0 / GPU1.
+
+#### vLLM flags
+
+Each block is what the server ran with for the measurement, minus host, port, model name and tool-call options. All four also set `--no-enable-prefix-caching`; leave that out for real agents. The containers also set `VLLM_FLASHINFER_WORKSPACE_BUFFER_SIZE=167772160`, and `VLLM_WSL2_ENABLE_PIN_MEMORY` to 0 for Qwen4 and Muse and 1 for Qwen3.8-27B.
+
+**Qwen4-35B-A3B, PP=2** (vLLM 0.36.0rc1.dev845)
+
+```
+nvidia/Qwen4-35B-A3B-NVFP4 --trust-remote-code --quantization modelopt
+--tensor-parallel-size 1 --pipeline-parallel-size 2
+--max-model-len 131072 --max-num-seqs 8 --max-num-batched-tokens 4096
+--gpu-memory-utilization 0.90 --kv-cache-memory-bytes 1200M --kv-cache-dtype fp8
+--engram-config '{"cpu_offload":true,"disk_offload":false}'
+--reasoning-parser qwen4 --language-model-only
+```
+
+**Muse Glimmer 1.5 30B, PP=2 + FP8 KV** (vLLM 0.36.0rc1.dev845)
+
+```
+Muse-Glimmer-1.5-30B-NVFP4 --quantization modelopt
+--tensor-parallel-size 1 --pipeline-parallel-size 2
+--max-model-len 262144 --max-num-seqs 16
+--gpu-memory-utilization 0.90 --kv-cache-dtype fp8
+--reasoning-parser muse_glimmer --limit-mm-per-prompt '{"image":0,"video":0}'
+--default-chat-template-kwargs '{"reasoning_effort":"low"}'
+```
+
+**Qwen3.8-27B, TP=2 + MTP 3** (vLLM 0.34.0rc1.dev1014)
+
+```
+nvidia/Qwen3.8-27B-NVFP4-QAD --quantization modelopt
+--tensor-parallel-size 2
+--max-model-len 163840 --max-num-seqs 8
+--gpu-memory-utilization 0.90 --kv-cache-memory-bytes 3300M --kv-cache-dtype fp8
+--mamba-cache-dtype bfloat16 --mamba-ssm-cache-dtype bfloat16
+--speculative-config '{"method":"mtp","num_speculative_tokens":3}'
+--reasoning-parser qwen3
+```
+
+**Qwen3.8-27B, PP=2 + MTP 3, 41/23 layers** (vLLM 0.34.0rc1.dev1014, environment variable `VLLM_PP_LAYER_PARTITION=41,23`)
+
+```
+nvidia/Qwen3.8-27B-NVFP4-QAD --quantization modelopt
+--tensor-parallel-size 1 --pipeline-parallel-size 2 --language-model-only
+--max-model-len 65536 --max-num-seqs 8
+--gpu-memory-utilization 0.90 --kv-cache-memory-bytes 2400M --kv-cache-dtype fp8
+--mamba-cache-dtype bfloat16 --mamba-ssm-cache-dtype bfloat16
+--speculative-config '{"method":"mtp","num_speculative_tokens":3}'
+--reasoning-parser qwen3
+```
+
+### Findings
+
+- **PP=2 is the change that helped.** With TP=2 the cards must exchange data at every layer; with PP=2 each works through its own layers. That is the likely reason they are busier: single-card power peaked at 281 W, against 183 W in the 28 December sweeps.
+- **Qwen4 gains most.** At 8 requests it is 2.1 to 2.3 times faster than the same setup with TP=2 at 10k and 20k tokens, and 2.2 times faster than the Mac.
+- **Muse gains almost as much.** At 8 requests it is 2.0 to 2.1 times faster than TP=2 without a drafter at 10k and 20k, and 1.6 to 4.4 times faster than the Mac over all sizes. At 512 tokens it is 8 % slower than TP=2.
+- **Qwen3.8-27B gains only on long prompts.** At 8 requests PP=2 is slower than TP=2 with MTP up to 2k tokens, level at 5k and 10k, and 1.5 times faster at 20k. At 4 requests it already leads by 24 % at 10k. The first token comes sooner at every size with 8 requests.
+- **PP=2 costs speed for one user on short prompts.** At 512 tokens Muse writes 49 tok/s, against 67 with TP=2 and 196 with TP=2 and DFlash2. Qwen4 reaches 80, against 138 with TP=2 and MTP. At 20k tokens PP=2 is ahead for all three models. In short: TP=2 with speculative decoding for one user, PP=2 for several agents.
+- **FP8 KV enlarges Muse's pool 1.8 times** (569,821 to 1,032,561 tokens with TP=2, 488,384 to 883,208 with PP=2). Alone it gave no clear speed gain. Its quality is not settled: in the [benchmark table](llm-benchmark-table.md), Muse at low scores 75.0 with FP8 KV and 76.6 with BF16, a difference that is not statistically significant.
+- **Other settings gave nothing.** Larger batches and CUDA graph mode FULL did not raise Muse's throughput. 16 slots did not help at 4 or 8 requests. With PP=2, Muse did use them: 16 requests gave 238 tok/s at 5k and 167 at 10k, 28 to 39 % more than 8.
+- **Heat:** GPU0 peaked at 74 °C, just under the 75 °C pause limit, with its fan at up to 60 %. The limit never paused a tuned sweep.
+
+What this does not show:
+
+- Prefix caching was off in every test. Real agents resend a long shared history, so caching should help them, but that was not measured.
+- No capability suite was run with PP=2, so its accuracy is not confirmed.
