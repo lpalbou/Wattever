@@ -14,6 +14,7 @@ The [LLM benchmark table](llm-benchmark-table.md) ranks every evaluated model
 (cloud, M5 Ultra and 2 x RTX 5070 Ti) with its reasoning level, scores, evaluation
 time and single-request speed; it is regenerated as new sets complete.
 The [concurrency sweeps](concurrency-sweeps-2026-12-28.md) compare the PC and the M5 Ultra at 1 to 8 simultaneous requests.
+[Concurrency on three machines](concurrency-all-machines-2026-12-31.md) collects every such run on the PC, the M5 Ultra and the M5 Max.
 
 One benchmark is one JSON file in `runs/`. A session contains every model,
 prompt size, concurrency level, repeat and failure measured for one machine

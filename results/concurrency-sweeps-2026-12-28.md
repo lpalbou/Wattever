@@ -1,5 +1,7 @@
 # Concurrency sweeps: 2x RTX 5070 Ti (vLLM) against Mac Studio M5 Ultra 96 GB (oMLX)
 
+For every concurrency run on the PC, the M5 Ultra and the M5 Max, see [Concurrency on three machines](concurrency-all-machines-2026-12-31.md).
+
 **Two throughput terms are used throughout:**
 
 - **Aggregate tok/s:** all requests together, output tokens per second of wall time, prefill included.
