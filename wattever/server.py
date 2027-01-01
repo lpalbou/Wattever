@@ -340,9 +340,10 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _static(self, rel):
-        rel = rel.lstrip("/") or "index.html"
+        rel = rel.lstrip("/\\") or "index.html"
         path = os.path.normpath(os.path.join(WEB_DIR, rel))
-        if not path.startswith(WEB_DIR) or not os.path.isfile(path):
+        # A prefix test alone would accept a sibling folder whose name starts with "web" (web_evil/x).
+        if os.path.commonpath([WEB_DIR, path]) != WEB_DIR or not os.path.isfile(path):
             return self._error(404, "not found")
         # The Windows registry can map .js to text/plain; the web files' types are fixed here.
         ctype = STATIC_TYPES.get(os.path.splitext(path)[1].lower()) or mimetypes.guess_type(path)[0] or "application/octet-stream"
