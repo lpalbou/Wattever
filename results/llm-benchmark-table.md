@@ -2,7 +2,7 @@
 
 Capability and speed of local and cloud language models, measured with Wattever's quick protocol. It has six suites (IFEval, MMLU-Pro, LongBench, AIME, BFCL and SuperGPQA), and Mean is their average. Speed is measured with one request at a time; prefill and decode are given at 5k and 80k prompt tokens. Throughput with 1 to 8 simultaneous requests is in the [concurrency sweeps](concurrency-sweeps-2026-12-28.md). Their [tuning section](concurrency-sweeps-2026-12-28.md#concurrency-tuning-29-dec-2026) gives faster settings for serving 4 to 8 requests on the PC.
 
-Updated 2027-01-01 07:29 (Europe/Paris)
+Updated 2027-01-01 10:52 (Europe/Paris)
 
 Legend: Reasoning = effort level; always = thinking cannot be turned off, run at the model default; default = speed-only run at the engine default. Rows with blank scores are speed-only measurements, placed under the measured row of the same model for comparison. Bold = best value in the column among the ranked rows (Output tokens and the estimates in italics are not ranked). Output tokens = completion tokens (reasoning + answer) reported by the engine or API, summed over the six suites, one pass over the questions the row is scored on: 960 for local rows at low to xhigh, 1,351 for all others; failed requests without usage count as 0. System: 2x5070ti = PC with 2 × RTX 5070 Ti; M5 Ultra 64GPU = Mac M5 Ultra 96 GB (64-core GPU); cloud = hosted API. No row comes from an M5 Max. Scores are % correct on Wattever's quick protocol; Mean = average of the 6 suites.
 
@@ -33,47 +33,48 @@ Legend: Reasoning = effort level; always = thinking cannot be turned off, run at
 | 22 | Qwen4-35B-A3B ³⁸ ⁴³ ⁴⁴ | 2x5070ti | vLLM | NVFP4 | low | 76.5 | 83.5 | 72.0 | 90.0 ⁴⁴ | 85.3 | 54.0 ⁴⁴ | 76.9 | 4 h 19 | 1.64 M | 4,825 / 8,452 | 136 / 110 | 9.4 s |
 | — | Qwen4-35B-A3B ³⁶ | M5 Ultra 64GPU | oMLX | oQ4e-mtp | default |  |  |  |  |  |  |  | — |  | 4,130 / 9,057 | 164 / 159 | 8.9 s |
 | — | Qwen4-35B-A3B + DFlash2 ³⁸ | 2x5070ti | llama.cpp | UD-Q4_K_XL | low |  |  |  |  |  |  |  | — |  | 3,434 / 3,605 | 138 / 100 | 22.4 s |
+| 23 | Muse Glimmer 1.5 30B, PP + trained KV (NVFP4 global / BF16 sliding) ³⁸ ⁶⁰ | 2x5070ti | vLLM | NVFP4 | low | 88.0 | 81.5 | 70.0 | 83.3 | 86.3 | 51.0 | 76.7 | 2 h 59 | 0.48 M | \~6,500 / — ⁶⁰ | 45 / — ⁶⁰ | — |
 | 23 | Qwen3.8-Flash-Next ³⁸ ⁵⁸ | 2x5070ti | Basalt | IQ3_S | off | 84.5 | 85.0 | 66.5 | 85.0 | 78.0 | 61.0 | 76.7 | 7 h 24 | 1.64 M | 575 / 3,505 | 58 / 98 | 22.6 s |
-| 24 | Muse Glimmer 1.5 30B ³⁸ ⁴¹ | 2x5070ti | vLLM | NVFP4 | low | 90.0 | 81.5 | 67.0 | 81.7 | 84.3 | 55.0 | 76.6 | 1 h 03 | 0.50 M | 3,062 / 2,798 | 140 / 60 | 27.3 s |
+| 25 | Muse Glimmer 1.5 30B ³⁸ ⁴¹ | 2x5070ti | vLLM | NVFP4 | low | 90.0 | 81.5 | 67.0 | 81.7 | 84.3 | 55.0 | 76.6 | 1 h 03 | 0.50 M | 3,062 / 2,798 | 140 / 60 | 27.3 s |
 | — | Muse Glimmer 1.5 30B + DFlash2 ³⁸ ⁵² | 2x5070ti | capy-flash 0.21 | NVFP4 | low |  |  |  |  |  |  |  | — |  | 2,942 / 2,795 | 149 / 132 | 27.3 s |
 | — | Muse Glimmer 1.5 30B, DFlash2 k=7 ³⁸ ⁵³ | 2x5070ti | vLLM | NVFP4 | low |  |  |  |  |  |  |  | — |  | 2,925 / 2,811 | 137 / 66 | 27.2 s |
 | — | Muse Glimmer 1.5 30B ³⁷ | M5 Ultra 64GPU | oMLX | oQ4e | default |  |  |  |  |  |  |  | — |  | 1,390 / 1,512 | 50 / 44 | 53.2 s |
 | — | Muse Glimmer 1.5 30B ³⁸ | 2x5070ti | llama.cpp | UD-Q4_K_XL | off |  |  |  |  |  |  |  | — |  | 2,066 / 2,910 | 46 / 44 | 27.8 s |
-| 25 | Qwen3.6-35B-A3B ²⁵ | M5 Ultra 64GPU | oMLX | oQ4e | low | 88.0 | 82.0 | 63.0 | 81.7 ²⁸ | 90.3 | 49.0 ²⁸ | 75.7 | 5 h 37 | 6.31 M | 8,741 / 5,076 | 279 / 169 | 15.6 s |
-| 26 | MiniCPM5-15B-A2.5B ⁴⁸ ⁴⁹ | M5 Ultra 64GPU | oMLX | MLX 4-bit | low | 88.0 | 85.0 | 55.0 | 85.0 ⁴⁸ | 90.7 | 50.0 ⁴⁸ | 75.6 | 6 h 24 | 3.46 M | 4,523 / 2,815 ⁴⁹ | 176 / 85 ⁴⁹ | 28.8 s |
-| 27 | Muse Glimmer 1.5 30B, PP + FP8 KV ³⁸ ⁵⁹ | 2x5070ti | vLLM | NVFP4 | low | 89.0 | 81.0 | 70.0 | 78.3 | 84.7 | 50.0 | 75.5 | 2 h 43 | 0.45 M | 4,463 / — ⁵⁹ | 50 / — ⁵⁹ | — |
-| 27 | Qwen3.6-35B-A3B ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | Q4_K_M | off | 85.0 | 84.3 | 61.3 | 76.7 | 85.7 | 60.0 | 75.5 | 3 h 35 | 1.88 M | — | — | — |
-| 29 | Qwen3.8-Flash-Next | M5 Ultra 64GPU | oMLX | oQ4e | off | 83.0 | 85.8 | 66.0 | 73.3 | 78.7 | 64.5 | 75.2 | 3 h 58 | 1.54 M | 1,734 / 3,597 ³³ | 114 / 87 | 20.1 s |
-| 30 | gpt-6.1-terra | cloud | OpenAI API | — | off | 90.5 | 81.8 | 68.1 | 71.7 | 82.0 | 56.0 | 75.0 | 1 h 13 | 0.15 M | 5,369 / 71,388 ⁵⁵ | 57 / 57 ⁵⁵ | 1.1 s ⁵⁵ |
-| 30 | Muse Glimmer 1.5 30B, FP8 KV ³⁸ ⁴² | 2x5070ti | vLLM | NVFP4 | low | 87.5 | 81.0 | 67.0 | 81.7 | 84.0 | 49.0 | 75.0 | 1 h 02 | 0.47 M | 2,763 / 2,788 | 158 / 121 | 27.4 s |
-| 32 | Ling-3.0-flash (model deleted) | M5 Ultra 64GPU | oMLX | oQ4 | low | 92.0 | 77.0 | 60.0 | 86.7 | 87.0 | 46.0 | 74.8 | 14 h 53 | 3.61 M | 3,948 / 1,798 | 75 / 67 | 44.2 s |
-| 33 | Qwen3.8-Flash-Next | M5 Ultra 64GPU | oMLX | oQ3e | off | 84.5 | 85.8 | 65.4 | 75.0 | 73.7 | 62.5 | 74.5 | 3 h 55 | 1.70 M | 1,716 / 4,051 | 98 / 87 | 19.6 s |
-| 33 | Qwen3.8-27B (MTP on) | M5 Ultra 64GPU | oMLX | oQ4e | off | 83.0 | 79.0 | 62.8 | 76.7 | 86.0 | 59.5 | 74.5 | 5 h 13 | 1.63 M | 1,560 / 1,156 | 92 / 68 | 68.5 s |
+| 26 | Qwen3.6-35B-A3B ²⁵ | M5 Ultra 64GPU | oMLX | oQ4e | low | 88.0 | 82.0 | 63.0 | 81.7 ²⁸ | 90.3 | 49.0 ²⁸ | 75.7 | 5 h 37 | 6.31 M | 8,741 / 5,076 | 279 / 169 | 15.6 s |
+| 27 | MiniCPM5-15B-A2.5B ⁴⁸ ⁴⁹ | M5 Ultra 64GPU | oMLX | MLX 4-bit | low | 88.0 | 85.0 | 55.0 | 85.0 ⁴⁸ | 90.7 | 50.0 ⁴⁸ | 75.6 | 6 h 24 | 3.46 M | 4,523 / 2,815 ⁴⁹ | 176 / 85 ⁴⁹ | 28.8 s |
+| 28 | Muse Glimmer 1.5 30B, PP + FP8 KV ³⁸ ⁵⁹ | 2x5070ti | vLLM | NVFP4 | low | 89.0 | 81.0 | 70.0 | 78.3 | 84.7 | 50.0 | 75.5 | 2 h 43 | 0.45 M | 4,463 / — ⁵⁹ | 50 / — ⁵⁹ | — |
+| 28 | Qwen3.6-35B-A3B ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | Q4_K_M | off | 85.0 | 84.3 | 61.3 | 76.7 | 85.7 | 60.0 | 75.5 | 3 h 35 | 1.88 M | — | — | — |
+| 30 | Qwen3.8-Flash-Next | M5 Ultra 64GPU | oMLX | oQ4e | off | 83.0 | 85.8 | 66.0 | 73.3 | 78.7 | 64.5 | 75.2 | 3 h 58 | 1.54 M | 1,734 / 3,597 ³³ | 114 / 87 | 20.1 s |
+| 31 | gpt-6.1-terra | cloud | OpenAI API | — | off | 90.5 | 81.8 | 68.1 | 71.7 | 82.0 | 56.0 | 75.0 | 1 h 13 | 0.15 M | 5,369 / 71,388 ⁵⁵ | 57 / 57 ⁵⁵ | 1.1 s ⁵⁵ |
+| 31 | Muse Glimmer 1.5 30B, FP8 KV ³⁸ ⁴² | 2x5070ti | vLLM | NVFP4 | low | 87.5 | 81.0 | 67.0 | 81.7 | 84.0 | 49.0 | 75.0 | 1 h 02 | 0.47 M | 2,763 / 2,788 | 158 / 121 | 27.4 s |
+| 33 | Ling-3.0-flash (model deleted) | M5 Ultra 64GPU | oMLX | oQ4 | low | 92.0 | 77.0 | 60.0 | 86.7 | 87.0 | 46.0 | 74.8 | 14 h 53 | 3.61 M | 3,948 / 1,798 | 75 / 67 | 44.2 s |
+| 34 | Qwen3.8-Flash-Next | M5 Ultra 64GPU | oMLX | oQ3e | off | 84.5 | 85.8 | 65.4 | 75.0 | 73.7 | 62.5 | 74.5 | 3 h 55 | 1.70 M | 1,716 / 4,051 | 98 / 87 | 19.6 s |
+| 34 | Qwen3.8-27B (MTP on) | M5 Ultra 64GPU | oMLX | oQ4e | off | 83.0 | 79.0 | 62.8 | 76.7 | 86.0 | 59.5 | 74.5 | 5 h 13 | 1.63 M | 1,560 / 1,156 | 92 / 68 | 68.5 s |
 | — | Qwen3.8-27B ³⁸ ⁵⁰ | 2x5070ti | vLLM | NVFP4 QAD | off |  |  |  |  |  |  |  | — |  | 2,344 / 2,606 | 81 / 64 | 30.4 s |
 | — | Qwen3.8-27B, MTP 3 ³⁸ ⁵⁰ | 2x5070ti | vLLM | NVFP4 QAD | off |  |  |  |  |  |  |  | — |  | 3,541 / 2,529 | 138 / 128 | 31.3 s |
-| 35 | claude-haiku-5-5 ²⁶ | cloud | Anthropic API | — | low | 77.5 | 84.3 | 56.0 | 83.3 ²⁷ | 89.0 | 54.5 | 74.1 | 1 h 20 | 0.86 M | *— / \~23,000 ⁵⁶* | *\~260 est. ⁵⁶* | *2.9 s (long) ⁵⁶* |
-| 36 | Qwen3.6-35B-A3B (MTP on) | M5 Ultra 64GPU | oMLX | oQ4e | off | 78.5 | 82.8 | 56.5 | 71.7 | 87.0 | 59.5 | 72.7 | 1 h 47 | 1.72 M | 8,741 / 5,076 | 279 / 169 | 15.6 s |
-| 36 | KAT-Coder-V2.5-Dev (model deleted) | M5 Ultra 64GPU | oMLX | OptiQ 4-bit | off | 81.0 | 82.8 | 59.7 | 66.7 | 85.3 | 61.0 | 72.7 | 2 h 43 | 1.35 M | 8,791 / 5,345 | 159 / 120 | 14.8 s |
-| 38 | Inkling 2 Mini (model deleted) | M5 Ultra 64GPU | oMLX | oQ4e | always | 82.5 | 78.5 | 59.7 | 75.0 | 87.0 | 51.0 | 72.3 | 12 h 44 | 3.70 M | 2,722 / 2,227 | 59 / 42 | 35.5 s |
-| 39 | claude-haiku-5-5 | cloud | Anthropic API | — | off | 73.0 | 80.8 | 52.4 | 78.3 | 85.3 | 55.0 | 70.8 | **0 h 52** | 0.48 M | *— / \~84,400 ⁵⁶* | *\~230 ⁵⁶* | *0.8 s (long) ⁵⁶* |
-| 39 | Ling-3.0-flash (model deleted) | M5 Ultra 64GPU | oMLX | oQ4 | off | 85.5 | 67.0 ² | 53.9 | 81.7 | 90.7 | 46.0 | 70.8 | 6 h 06 | 1.35 M | 3,948 / 1,798 | 75 / 67 | 44.2 s |
-| 41 | Qwen4-35B-A3B + DFlash2 ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | UD-Q4_K_XL | off | 80.5 | 71.0 | 61.3 | 56.7 | 76.0 | 48.5 | 65.7 | 1 h 38 | 0.65 M | 3,301 / 3,593 ⁴⁵ | 129 / 96 ⁴⁵ | 22.5 s |
-| 42 | Mistral 5 Nano ³⁸ ³⁹ ⁴⁰ | 2x5070ti | Basalt | MXFP4 | off | 72.5 | 63.0 | 53.9 ³⁹ | 75.0 | 85.3 | 44.0 | 65.6 | 4 h 54 | 0.63 M | 691 / 2,473 | 75 / 75 ⁴⁰ | 32.7 s |
-| 43 | Qwen4-35B-A3B | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 77.0 | 73.5 ² | 65.4 | 48.3 | 78.3 | 49.0 | 65.3 | \~1 h 25 | 0.70 M | 6,737 / 6,533 ²² | 174 / 133 ²² | 12 s |
-| 43 | Qwen4-35B-A3B ³⁸ ⁴³ ⁴⁴ | 2x5070ti | vLLM | NVFP4 | off | 78.0 | 69.0 | 67.0 | 48.3 ⁴⁴ | 83.0 ⁴³ | 46.5 ⁴⁴ | 65.3 | 2 h 16 | 0.76 M | 4,901 / 8,420 | 140 / 113 | 9.4 s |
-| 45 | Qwen4-35B-A3B ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | UD-Q4_K_XL | off | 80.5 | 70.3 | 61.8 | 51.7 | 75.7 | 48.0 | 64.6 | 2 h 11 | 0.68 M | 4,147 / 5,168 | 108 / 75 | 15.7 s |
-| 46 | Qwen3.5-9B ⁸ | 2x5070ti | LM Studio | GGUF | off | 84.5 | 54.5 | 50.8 | 55.0 | 89.7 | 50.0 | 64.1 | — | 1.83 M | other machine | — | — |
-| 47 | LFM3-1.7B | M5 Ultra 64GPU | oMLX | MLX 4-bit | low | 90.5 | 69.0 | 36.0 | 58.3 | 90.0 | 34.0 | 63.0 | 4 h 29 | 5.85 M | **21,476** / 14,744 | **417** / **285** | 5.3 s |
-| 48 | MiniCPM5-15B-A2.5B ⁴⁸ ⁴⁹ | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 84.5 | 74.3 | 40.3 | 71.7 ⁴⁸ | 58.7 | 44.0 ⁴⁸ | 62.2 | 2 h 52 | 1.58 M | 4,523 / 2,815 ⁴⁹ | 176 / 85 ⁴⁹ | 28.8 s |
-| 49 | LFM2.5-24B-A2B ⁷ | M5 Ultra 64GPU | oMLX | MLX 4-bit | always | 87.5 | 68.0 | 42.4 | 56.7 ⁴ | 76.3 | 35.0 | 61.0 | 12 h 25 | 6.34 M | 12,380 / 9,470 | 189 / 138 | 8.3 s |
-| 50 | Spark-X2.6-4B ³¹ | M5 Ultra 64GPU | LM Studio | GGUF Q4_K_M | low | 62.5 | 62.5 | 53.0 | 73.3 | 85.0 | 29.0 | 60.9 | \~19 h | 7.34 M | 5,039 / 2,715 | 120 | 29 s |
-| 51 | Gemma 4 E4B ⁸ | 2x5070ti | LM Studio | GGUF | off | 79.5 | 64.3 | 39.8 | 35.0 | 85.3 | 31.5 | 55.9 | — | 1.17 M | other machine | — | — |
-| 52 | gpt-6-luna | cloud | OpenAI API | — | off | 81.0 | 61.8 | 52.9 | 25.0 | 79.3 | 32.0 | 55.3 | 0 h 59 | 0.13 M | 7,036 / **79,858** ⁵⁵ | 57 / 57 ⁵⁵ | **1.0 s** ⁵⁵ |
-| 53 | Spark-X2.6-4B | M5 Ultra 64GPU | LM Studio | GGUF Q4_K_M | off | 78.0 | 47.5 ² | 42.9 | 51.7 | 74.0 | 29.5 | 53.9 | 5 h 43 | 2.72 M | 5,039 / 2,715 | 120 | 29 s |
-| 54 | Gemma 4 E4B ³⁴ | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 81.5 | 63.8 | 36.6 | 28.3 ³⁴ | 85.7 | 27.0 | 53.8 | 3 h 08 | 1.43 M | 5,054 / 8,840 | 147 / 56 | 9.2 s |
-| 55 | LFM3-1.7B | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 70.5 | 53.3 | 40.3 | 38.3 ⁴ | 83.3 | 28.5 ⁴ | 52.4 | 4 h 01 | 5.47 M | **21,476** / 14,744 | **417** / **285** | 5.3 s |
-| 56 | Spark-X2.6-4B ³⁵ | M5 Ultra 64GPU | oMLX | 4-bit (local conversion) | off | 73.0 | 48.0 | 37.2 | 40.0 ³⁵ | 73.0 | 16.5 ³⁵ | 47.9 | 4 h 15 | 3.08 M | 6,731 / 4,897 | 222 / 132 | 16.6 s |
-| 57 | LFM2-24B-A2B (model deleted earlier) | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 87.0 | 49.0 ² | 27.7 ⁹ | 38.3 | 48.0 | 23.0 | 45.5 | 3 h 16 | 1.35 M | 9,630 / 9,240 ²⁰ | 165 ²⁰ | 8.5 s |
+| 36 | claude-haiku-5-5 ²⁶ | cloud | Anthropic API | — | low | 77.5 | 84.3 | 56.0 | 83.3 ²⁷ | 89.0 | 54.5 | 74.1 | 1 h 20 | 0.86 M | *— / \~23,000 ⁵⁶* | *\~260 est. ⁵⁶* | *2.9 s (long) ⁵⁶* |
+| 37 | Qwen3.6-35B-A3B (MTP on) | M5 Ultra 64GPU | oMLX | oQ4e | off | 78.5 | 82.8 | 56.5 | 71.7 | 87.0 | 59.5 | 72.7 | 1 h 47 | 1.72 M | 8,741 / 5,076 | 279 / 169 | 15.6 s |
+| 37 | KAT-Coder-V2.5-Dev (model deleted) | M5 Ultra 64GPU | oMLX | OptiQ 4-bit | off | 81.0 | 82.8 | 59.7 | 66.7 | 85.3 | 61.0 | 72.7 | 2 h 43 | 1.35 M | 8,791 / 5,345 | 159 / 120 | 14.8 s |
+| 39 | Inkling 2 Mini (model deleted) | M5 Ultra 64GPU | oMLX | oQ4e | always | 82.5 | 78.5 | 59.7 | 75.0 | 87.0 | 51.0 | 72.3 | 12 h 44 | 3.70 M | 2,722 / 2,227 | 59 / 42 | 35.5 s |
+| 40 | claude-haiku-5-5 | cloud | Anthropic API | — | off | 73.0 | 80.8 | 52.4 | 78.3 | 85.3 | 55.0 | 70.8 | **0 h 52** | 0.48 M | *— / \~84,400 ⁵⁶* | *\~230 ⁵⁶* | *0.8 s (long) ⁵⁶* |
+| 40 | Ling-3.0-flash (model deleted) | M5 Ultra 64GPU | oMLX | oQ4 | off | 85.5 | 67.0 ² | 53.9 | 81.7 | 90.7 | 46.0 | 70.8 | 6 h 06 | 1.35 M | 3,948 / 1,798 | 75 / 67 | 44.2 s |
+| 42 | Qwen4-35B-A3B + DFlash2 ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | UD-Q4_K_XL | off | 80.5 | 71.0 | 61.3 | 56.7 | 76.0 | 48.5 | 65.7 | 1 h 38 | 0.65 M | 3,301 / 3,593 ⁴⁵ | 129 / 96 ⁴⁵ | 22.5 s |
+| 43 | Mistral 5 Nano ³⁸ ³⁹ ⁴⁰ | 2x5070ti | Basalt | MXFP4 | off | 72.5 | 63.0 | 53.9 ³⁹ | 75.0 | 85.3 | 44.0 | 65.6 | 4 h 54 | 0.63 M | 691 / 2,473 | 75 / 75 ⁴⁰ | 32.7 s |
+| 44 | Qwen4-35B-A3B | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 77.0 | 73.5 ² | 65.4 | 48.3 | 78.3 | 49.0 | 65.3 | \~1 h 25 | 0.70 M | 6,737 / 6,533 ²² | 174 / 133 ²² | 12 s |
+| 44 | Qwen4-35B-A3B ³⁸ ⁴³ ⁴⁴ | 2x5070ti | vLLM | NVFP4 | off | 78.0 | 69.0 | 67.0 | 48.3 ⁴⁴ | 83.0 ⁴³ | 46.5 ⁴⁴ | 65.3 | 2 h 16 | 0.76 M | 4,901 / 8,420 | 140 / 113 | 9.4 s |
+| 46 | Qwen4-35B-A3B ³⁸ ⁴⁵ | 2x5070ti | llama.cpp | UD-Q4_K_XL | off | 80.5 | 70.3 | 61.8 | 51.7 | 75.7 | 48.0 | 64.6 | 2 h 11 | 0.68 M | 4,147 / 5,168 | 108 / 75 | 15.7 s |
+| 47 | Qwen3.5-9B ⁸ | 2x5070ti | LM Studio | GGUF | off | 84.5 | 54.5 | 50.8 | 55.0 | 89.7 | 50.0 | 64.1 | — | 1.83 M | other machine | — | — |
+| 48 | LFM3-1.7B | M5 Ultra 64GPU | oMLX | MLX 4-bit | low | 90.5 | 69.0 | 36.0 | 58.3 | 90.0 | 34.0 | 63.0 | 4 h 29 | 5.85 M | **21,476** / 14,744 | **417** / **285** | 5.3 s |
+| 49 | MiniCPM5-15B-A2.5B ⁴⁸ ⁴⁹ | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 84.5 | 74.3 | 40.3 | 71.7 ⁴⁸ | 58.7 | 44.0 ⁴⁸ | 62.2 | 2 h 52 | 1.58 M | 4,523 / 2,815 ⁴⁹ | 176 / 85 ⁴⁹ | 28.8 s |
+| 50 | LFM2.5-24B-A2B ⁷ | M5 Ultra 64GPU | oMLX | MLX 4-bit | always | 87.5 | 68.0 | 42.4 | 56.7 ⁴ | 76.3 | 35.0 | 61.0 | 12 h 25 | 6.34 M | 12,380 / 9,470 | 189 / 138 | 8.3 s |
+| 51 | Spark-X2.6-4B ³¹ | M5 Ultra 64GPU | LM Studio | GGUF Q4_K_M | low | 62.5 | 62.5 | 53.0 | 73.3 | 85.0 | 29.0 | 60.9 | \~19 h | 7.34 M | 5,039 / 2,715 | 120 | 29 s |
+| 52 | Gemma 4 E4B ⁸ | 2x5070ti | LM Studio | GGUF | off | 79.5 | 64.3 | 39.8 | 35.0 | 85.3 | 31.5 | 55.9 | — | 1.17 M | other machine | — | — |
+| 53 | gpt-6-luna | cloud | OpenAI API | — | off | 81.0 | 61.8 | 52.9 | 25.0 | 79.3 | 32.0 | 55.3 | 0 h 59 | 0.13 M | 7,036 / **79,858** ⁵⁵ | 57 / 57 ⁵⁵ | **1.0 s** ⁵⁵ |
+| 54 | Spark-X2.6-4B | M5 Ultra 64GPU | LM Studio | GGUF Q4_K_M | off | 78.0 | 47.5 ² | 42.9 | 51.7 | 74.0 | 29.5 | 53.9 | 5 h 43 | 2.72 M | 5,039 / 2,715 | 120 | 29 s |
+| 55 | Gemma 4 E4B ³⁴ | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 81.5 | 63.8 | 36.6 | 28.3 ³⁴ | 85.7 | 27.0 | 53.8 | 3 h 08 | 1.43 M | 5,054 / 8,840 | 147 / 56 | 9.2 s |
+| 56 | LFM3-1.7B | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 70.5 | 53.3 | 40.3 | 38.3 ⁴ | 83.3 | 28.5 ⁴ | 52.4 | 4 h 01 | 5.47 M | **21,476** / 14,744 | **417** / **285** | 5.3 s |
+| 57 | Spark-X2.6-4B ³⁵ | M5 Ultra 64GPU | oMLX | 4-bit (local conversion) | off | 73.0 | 48.0 | 37.2 | 40.0 ³⁵ | 73.0 | 16.5 ³⁵ | 47.9 | 4 h 15 | 3.08 M | 6,731 / 4,897 | 222 / 132 | 16.6 s |
+| 58 | LFM2-24B-A2B (model deleted earlier) | M5 Ultra 64GPU | oMLX | MLX 4-bit | off | 87.0 | 49.0 ² | 27.7 ⁹ | 38.3 | 48.0 | 23.0 | 45.5 | 3 h 16 | 1.35 M | 9,630 / 9,240 ²⁰ | 165 ²⁰ | 8.5 s |
 | — | GLM-5.3-Flash (stopped) ³² | M5 Ultra 64GPU | oMLX | oQ3.5e | off | 67.0 | 67.5 | not run | not run | 86.3 | 49.5 (186/200) | — | \~51 h, 4 suites |  | \~130–170 ³² | \~7 ³² | \~300 s at 40k |
 | — | MiniMax-M3.1-Flash (paused) ³² | M5 Ultra 64GPU | oMLX | oQ3e | off | 66.5 | 59.5 ² | queued | queued | 75.7 | paused (52.0 at 25/200) | — | \~15 h so far |  | 203 at 4k / 556 at 109k ³² | 6.2 (4.9 at 109k) ³² | 109 s at 60k |
 | — | Muse Glimmer 1.5 30B (off ignored) ³⁸ ⁴⁶ | 2x5070ti | LM Studio | UD-Q4_K_XL | xhigh | 94.5 | not run | not run | not run | not run | not run | — | 3 h 54 (IFEval only) |  | 2,541 / 2,925 | 41 / 38 | 27.7 s |
@@ -123,3 +124,4 @@ The raised numbers in the notes match the markers in the table.
 38. ⁵⁷ Qwen3.8-Flash-Next on the PC, measured on 29–30 Dec 2026 on Basalt 0.11.0 in split mode with the ISTA-DASLab IQ3_S pack. The set was paused and resumed; the host RAM reserve was 12 GB before the pause and 8 GB after it. Of the 46.8 GiB of experts, 7.4 to 7.6 GiB are read from the SSD (41 % on the GPUs, 43 % in RAM, 16 % on SSD). Basalt's default reasoning cap ended the thinking early on 14 answers, 5 of them still correct (IFEval 2, MMLU-Pro 2, AIME 5, SuperGPQA 5), so its 0 cut-offs are not comparable with other engines. The speeds were measured on 29 Dec, before a restart; after the resume a user process held about 1.5 GB per card. The 0.4-point lead over Muse Glimmer at high and xhigh is within the quick protocol's noise.
 39. ⁵⁸ Qwen3.8-Flash-Next on the PC with reasoning off, measured on 31 Dec 2026 on Basalt 0.11.0 in split mode with the ISTA-DASLab IQ3_S pack, 2 slots and an 8 GB host RAM reserve; about 7.5 GiB of the experts are read from the SSD. 4 answers hit the output limit and were scored wrong (SuperGPQA 3/200, MMLU-Pro 1/400). Decode is measured by Wattever here, not derived as in ⁴⁰: with reasoning off, Basalt streams the answer directly. A user process held about 1.5 GB on GPU 0 throughout.
 40. ⁵⁹ Muse Glimmer 1.5 NVFP4 at low, measured on 1 Jan 2027 with pipeline parallel (PP: one half of the layers on each card), no drafter and 16 slots. KV pool 879,465 tokens with FP8 and 488,384 with BF16. No answers were truncated. The FP8 server also handled 69 user requests during the run, so its time is inflated. On the same 960 questions, 40 answers are right only with BF16 and 27 only with FP8 (p = 0.14), the same split as the tensor-parallel pair (⁴²). Pooling both layouts, BF16 leads by 1.35 points (95 % interval +0.15 to +2.56, p = 0.034, a test added after seeing the data). Two runs with the same KV format also differ on 65 to 69 questions, so the data support a direction, not a size. Tensor against pipeline parallel shows no effect (p = 0.46 with BF16, 0.47 with FP8). Speed comes from the 29 Dec PP + FP8 KV sweep, one request, 2 repeats, prompts up to 20k only, so there is no 80k figure; PP + BF16 KV has no single-request speed run.
+41. ⁶⁰ Muse Glimmer 1.5 NVFP4 at low, measured on 1 Jan 2027 with pipeline parallel, no drafter and 16 slots, and the KV cache in the layout the checkpoint was trained with: NVFP4 on the 13 global-attention layers, BF16 on the 39 sliding-window layers. KV pool 816,971 tokens; no answers were truncated. Paired on the same 960 questions (right only here / right only there): 28 / 33 against PP + BF16 KV (p = 0.61, −0.5 points, 95 % interval −2.1 to +1.1), 37 / 29 against PP + FP8 KV (p = 0.39, +0.8 points), 35 / 33 against tensor parallel with BF16 KV (p = 0.90). Among all ten pairs of the five Muse-low variants, the smallest p is 0.015 (PP + BF16 over tensor parallel + FP8), which does not hold after correcting for ten comparisons. Speed is from a separate short test at 5k tokens, not a Wattever run: prefill is estimated from TTFT and is not comparable with the PP + FP8 row, which gave the same TTFT in that test. Decode was 10 to 13 % below FP8 KV.
