@@ -528,14 +528,15 @@ nvidia/Qwen3.8-27B-NVFP4-QAD --quantization modelopt
 - **Muse gains almost as much.** At 8 requests it is 2.0 to 2.1 times faster than TP=2 without a drafter at 10k and 20k, and 1.6 to 4.4 times faster than the Mac over all sizes. At 512 tokens it is 8 % slower than TP=2.
 - **Qwen3.8-27B gains only on long prompts.** At 8 requests PP=2 is slower than TP=2 with MTP up to 2k tokens, level at 5k and 10k, and 1.5 times faster at 20k. At 4 requests it already leads by 24 % at 10k. The first token comes sooner at every size with 8 requests.
 - **PP=2 costs speed for one user on short prompts.** At 512 tokens and one request, Muse reaches 49 aggregate tok/s, against 67 with TP=2 and 196 with TP=2 and DFlash2. Qwen4 reaches 80, against 138 with TP=2 and MTP. At 20k tokens PP=2 is ahead for all three models. In short: TP=2 with speculative decoding for one user, PP=2 for several agents.
-- **FP8 KV enlarges Muse's pool 1.8 times** (569,821 to 1,032,561 tokens with TP=2, 488,384 to 883,208 with PP=2). Alone it gave no clear speed gain. Its quality is not settled: in the [benchmark table](llm-benchmark-table.md), Muse at low scores 75.0 with FP8 KV and 76.6 with BF16, a difference that is not statistically significant.
+- **FP8 KV enlarges Muse's pool 1.8 times** (569,821 to 1,032,561 tokens with TP=2, 488,384 to 883,208 with PP=2). Alone it gave no clear speed gain. On quality, BF16 is ahead in both layouts: 40 of 960 questions are right only with BF16 and 27 only with FP8, under TP=2 and again under PP=2 (p = 0.14 each). Pooled, BF16 leads by 1.35 points (p = 0.034, a test added after seeing the data), which supports a direction, not a size. The KV layout Muse was trained with (NVFP4 on the global layers, BF16 on the sliding-window layers) also runs under PP=2, with an 816,971-token pool and both cards busy, 10 to 12 % slower than FP8 at 5k; its quality is not scored yet.
+- **PP=2 showed no quality loss on Muse.** Muse at low was scored under PP=2 on 1 January 2027: mean 77.8 with BF16 KV (`set-20270101-030501-75713666`) and 75.5 with FP8 KV, the agent recipe (`set-20270101-000943-6ff0433b`). Against TP=2 (76.6 and 75.0) the layout shows no significant effect (p = 0.46 and 0.47).
 - **Other settings gave nothing.** Larger batches and CUDA graph mode FULL did not raise Muse's throughput. 16 slots did not help at 4 or 8 requests. With PP=2, Muse did use them: 16 requests gave 238 aggregate tok/s at 5k and 167 at 10k, 28 to 39 % more than 8.
 - **Heat:** GPU0 peaked at 74 °C, just under the 75 °C pause limit, with its fan at up to 60 %. The limit never paused a tuned sweep.
 
 What this does not show:
 
 - Prefix caching was off in every test. Real agents resend a long shared history, so caching should help them, but that was not measured.
-- No capability suite was run with PP=2, so its accuracy is not confirmed.
+- Qwen4 and Qwen3.8-27B were not scored with PP=2, so their accuracy in that layout is not confirmed.
 
 ## MoE serving study, 30-31 Dec 2026
 
